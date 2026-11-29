@@ -20,7 +20,7 @@ fn core(version: &str, api: u32) -> Vec<u8> {
 }
 
 fn request(id: &str, version: &str, minor: u32, dependency: Option<&str>) -> WritePackage {
-    packed(id, version, minor, 0x10060, dependency)
+    packed(id, version, minor, 0x10061, dependency)
 }
 
 /// A package whose manifest asks for API 1.`minor`, packed by SDK `sdk`.
@@ -99,7 +99,7 @@ fn mounted_install_update_and_remove() {
             crossfeed.firmware_id.as_str(),
             crossfeed.sdk.as_str()
         ),
-        ("1.81", "660eb6ff", "1.96")
+        ("1.81", "660eb6ff", "1.97")
     );
     assert!(write(&mount, request("crossfeed", "1.2.0", 82, Some("dsp"))).is_err());
     // A copy placed without the installer still reports the API it needs.
@@ -163,11 +163,33 @@ fn layout_floor_refuses_packages_from_older_sdks() {
         assert!(!device.allows(&old));
         assert!(device.allows(&rebuilt));
     }
-    let current = parse(&packed("sample", "1.0.2", 82, 0x1005c, None).data).unwrap();
-    for api in [0x1005c, 0x1005d] {
+    let extras = parse(&packed("sample", "1.0.2", 82, 0x1005c, None).data).unwrap();
+    let device = firmware::identify(&core("0.5.0", 0x1005c), "iPod".into()).unwrap();
+    assert_eq!(device.sdk_floor.as_deref(), Some("1.92"));
+    assert!(!device.allows(&old) && !device.allows(&rebuilt));
+    assert!(device.allows(&extras));
+    let panes = parse(&packed("sample", "1.0.3", 82, 0x1005d, None).data).unwrap();
+    for api in [0x1005d, 0x1005e] {
         let device = firmware::identify(&core("0.5.0", api), "iPod".into()).unwrap();
-        assert_eq!(device.sdk_floor.as_deref(), Some("1.92"));
-        assert!(!device.allows(&old) && !device.allows(&rebuilt));
+        assert_eq!(device.sdk_floor.as_deref(), Some("1.93"));
+        assert!(!device.allows(&extras));
+        assert!(device.allows(&panes));
+    }
+    let available = parse(&packed("sample", "1.0.4", 82, 0x1005f, None).data).unwrap();
+    let device = firmware::identify(&core("0.5.0", 0x1005f), "iPod".into()).unwrap();
+    assert_eq!(device.sdk_floor.as_deref(), Some("1.95"));
+    assert!(!device.allows(&panes));
+    assert!(device.allows(&available));
+    let captions = parse(&packed("sample", "1.0.5", 82, 0x10060, None).data).unwrap();
+    let device = firmware::identify(&core("0.5.0", 0x10060), "iPod".into()).unwrap();
+    assert_eq!(device.sdk_floor.as_deref(), Some("1.96"));
+    assert!(!device.allows(&available));
+    assert!(device.allows(&captions));
+    let current = parse(&packed("sample", "1.0.6", 82, 0x10061, None).data).unwrap();
+    for api in [0x10061, 0x10062] {
+        let device = firmware::identify(&core("0.5.0", api), "iPod".into()).unwrap();
+        assert_eq!(device.sdk_floor.as_deref(), Some("1.97"));
+        assert!(!device.allows(&captions));
         assert!(device.allows(&current));
     }
     let next_major = firmware::identify(&core("0.5.0", 0x20000), "iPod".into()).unwrap();
