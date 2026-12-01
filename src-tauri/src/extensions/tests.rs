@@ -25,6 +25,17 @@ fn request(id: &str, version: &str, minor: u32, dependency: Option<&str>) -> Wri
 
 /// A package whose manifest asks for API 1.`minor`, packed by SDK `sdk`.
 fn packed(id: &str, version: &str, minor: u32, sdk: u32, dependency: Option<&str>) -> WritePackage {
+    packed_at(id, version, 0x10000 + minor, sdk, dependency)
+}
+
+/// A package whose manifest asks for API `minimum`, a whole API word.
+fn packed_at(
+    id: &str,
+    version: &str,
+    minimum: u32,
+    sdk: u32,
+    dependency: Option<&str>,
+) -> WritePackage {
     let mut manifest = vec![0; 64];
     let mut strings = Vec::new();
     for (index, value) in [id, id, "extension", version, "author", "MIT", ""]
@@ -44,7 +55,7 @@ fn packed(id: &str, version: &str, minor: u32, sdk: u32, dependency: Option<&str
     for (at, value) in [
         (0, 0x464d5652u32),
         (4, 4),
-        (8, 0x10000 + minor),
+        (8, minimum),
         (16, 1),
         (24, strings.len() as u32),
     ] {
@@ -185,14 +196,31 @@ fn layout_floor_refuses_packages_from_older_sdks() {
     assert_eq!(device.sdk_floor.as_deref(), Some("1.96"));
     assert!(!device.allows(&available));
     assert!(device.allows(&captions));
-    let current = parse(&packed("sample", "1.0.6", 82, 0x10061, None).data).unwrap();
-    for api in [0x10061, 0x10062] {
+    let texts = parse(&packed("sample", "1.0.6", 82, 0x10061, None).data).unwrap();
+    for api in [0x10061, 0x10063] {
         let device = firmware::identify(&core("0.5.0", api), "iPod".into()).unwrap();
         assert_eq!(device.sdk_floor.as_deref(), Some("1.97"));
         assert!(!device.allows(&captions));
-        assert!(device.allows(&current));
+        assert!(device.allows(&texts));
     }
-    let next_major = firmware::identify(&core("0.5.0", 0x20000), "iPod".into()).unwrap();
+    let card = parse(&packed("sample", "1.0.7", 82, 0x10064, None).data).unwrap();
+    let device = firmware::identify(&core("0.5.0", 0x10064), "iPod".into()).unwrap();
+    assert_eq!(device.sdk_floor.as_deref(), Some("1.100"));
+    assert!(!device.allows(&texts));
+    assert!(device.allows(&card));
+    let settled = parse(&packed("sample", "1.0.8", 82, 0x10065, None).data).unwrap();
+    let device = firmware::identify(&core("0.5.0", 0x10065), "iPod".into()).unwrap();
+    assert_eq!(device.sdk_floor.as_deref(), Some("1.101"));
+    assert!(!device.allows(&card));
+    assert!(device.allows(&settled));
+    let imports = parse(&packed_at("sample", "2.0.0", 0x20000, 0x20000, None).data).unwrap();
+    for api in [0x20000, 0x20003] {
+        let device = firmware::identify(&core("0.5.0", api), "iPod".into()).unwrap();
+        assert_eq!(device.sdk_floor.as_deref(), Some("2.0"));
+        assert!(!device.allows(&settled));
+        assert!(device.allows(&imports));
+    }
+    let next_major = firmware::identify(&core("0.5.0", 0x30000), "iPod".into()).unwrap();
     assert_eq!(next_major.sdk_floor, None);
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
