@@ -214,11 +214,16 @@ fn layout_floor_refuses_packages_from_older_sdks() {
     assert!(!device.allows(&card));
     assert!(device.allows(&settled));
     let imports = parse(&packed_at("sample", "2.0.0", 0x20000, 0x20000, None).data).unwrap();
-    for api in [0x20000, 0x20003] {
+    let device = firmware::identify(&core("0.5.0", 0x20000), "iPod".into()).unwrap();
+    assert_eq!(device.sdk_floor.as_deref(), Some("2.0"));
+    assert!(!device.allows(&settled));
+    assert!(device.allows(&imports));
+    let roles = parse(&packed_at("sample", "2.0.1", 0x20001, 0x20001, None).data).unwrap();
+    for api in [0x20001, 0x20003] {
         let device = firmware::identify(&core("0.5.0", api), "iPod".into()).unwrap();
-        assert_eq!(device.sdk_floor.as_deref(), Some("2.0"));
-        assert!(!device.allows(&settled));
-        assert!(device.allows(&imports));
+        assert_eq!(device.sdk_floor.as_deref(), Some("2.1"));
+        assert!(!device.allows(&imports));
+        assert!(device.allows(&roles));
     }
     let next_major = firmware::identify(&core("0.5.0", 0x30000), "iPod".into()).unwrap();
     assert_eq!(next_major.sdk_floor, None);
