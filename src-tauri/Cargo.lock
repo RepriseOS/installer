@@ -3167,7 +3167,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 [[package]]
 name = "reprise-bundle"
 version = "0.3.0"
-source = "git+https://github.com/RepriseOS/repriseos.git?rev=d85811f3a63910d695a76195b74c0ba6bf6b9c9e#d85811f3a63910d695a76195b74c0ba6bf6b9c9e"
+source = "git+https://github.com/RepriseOS/repriseos.git?rev=439ea5a3a3615c30a69bd093e2051d945fbce65a#439ea5a3a3615c30a69bd093e2051d945fbce65a"
 dependencies = [
  "ed25519-dalek",
  "mu_uefi_decompress",
@@ -3186,7 +3186,7 @@ dependencies = [
 [[package]]
 name = "reprise-device"
 version = "0.3.0"
-source = "git+https://github.com/RepriseOS/repriseos.git?rev=d85811f3a63910d695a76195b74c0ba6bf6b9c9e#d85811f3a63910d695a76195b74c0ba6bf6b9c9e"
+source = "git+https://github.com/RepriseOS/repriseos.git?rev=439ea5a3a3615c30a69bd093e2051d945fbce65a#439ea5a3a3615c30a69bd093e2051d945fbce65a"
 dependencies = [
  "core-foundation",
  "core-foundation-sys",
@@ -3203,7 +3203,7 @@ dependencies = [
 
 [[package]]
 name = "repriseos-installer"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "reprise-bundle",
  "reprise-device",
