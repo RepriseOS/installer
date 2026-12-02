@@ -74,6 +74,9 @@ fn run(
         job.directory.display()
     ));
     let outcome = (|| {
+        if !keep_files {
+            super::require_storage_port(&checked.report)?;
+        }
         let mut session = checked.session;
         job.stage("checkBootloader", "Checking installed bootloader")?;
         let bootloader = session.inspect_bootloader(|p| {

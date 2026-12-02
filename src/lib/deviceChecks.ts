@@ -121,7 +121,7 @@ export function startDeviceChecks(device: DeviceInfo, overrideCheckId?: number) 
   if (state.running || state.reconnecting) return;
   const jobId = state.jobId + 1;
   appendSessionLog(
-    `Device check ${jobId}: started on USB bus ${device.selector.bus}, port ${device.port_path.join(".")}.`,
+    `Device check ${jobId}: started on USB bus ${device.selector.bus}, port ${device.port_path.join(".") || "unknown"}.`,
   );
   publish({
     jobId,
@@ -244,6 +244,7 @@ export async function retryDeviceChecks() {
     }
     const device = devices[0];
     const sameLocation =
+      device.port_path.length > 0 &&
       device.selector.bus === previous.selector.bus &&
       device.selector.address === previous.selector.address &&
       device.port_path.join(".") === previous.port_path.join(".");

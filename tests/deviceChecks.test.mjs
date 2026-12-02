@@ -124,9 +124,9 @@ test("unsupported devices stay blocked and preserve check details", async () => 
   assert.equal(getCheckState().report.compatible, false);
 });
 
-async function failedCheck() {
+async function failedCheck(candidate = device) {
   mockIPC(() => Promise.reject({ stage: "usb", detail: "Disconnected" }));
-  startDeviceChecks(device);
+  startDeviceChecks(candidate);
   await setImmediate();
 }
 
@@ -178,6 +178,20 @@ test("changed USB address or port requires explicit selection before checking", 
     assert.equal(checks, 1);
     assert.equal(getCheckState().error, null);
   }
+});
+
+test("retry requires selection when both port paths are unknown", async () => {
+  const unknown = { ...device, port_path: [] };
+  await failedCheck(unknown);
+  let checks = 0;
+  mockIPC((command) => {
+    if (command === "discover_devices") return [unknown];
+    checks++;
+    return report();
+  });
+  await retryDeviceChecks();
+  assert.equal(checks, 0);
+  assert.deepEqual(getCheckState().replacement, unknown);
 });
 
 test("retry handles absent, non-DFU, multiple, and inaccessible devices", async () => {

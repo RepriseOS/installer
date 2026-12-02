@@ -125,6 +125,17 @@ fn take_checked(app: &AppHandle, bundle: &VerifiedBundle) -> Result<CheckedDevic
     Ok(checked)
 }
 
+fn require_storage_port(report: &reprise_device::CheckReport) -> Result<()> {
+    if report
+        .device
+        .as_ref()
+        .is_some_and(|device| !device.port_path.is_empty())
+    {
+        return Ok(());
+    }
+    Err("The operating system did not report the iPod’s physical USB port. The installer needs this location to recognize the same iPod during file transfer. Reconnect and run device checks again, or try another computer.".into())
+}
+
 // The NOR templates in packages 0.3.1 and 0.4.0 share the same installer
 // program up to the embedded bootloader header. That program rejects the
 // stock loader observed in installer #16, even when the host accepts it.
@@ -210,6 +221,7 @@ fn run(
         )?;
     }
     let outcome = (|| {
+        require_storage_port(&checked.report)?;
         let mut session = checked.session;
         job.stage("checkBootloader", "Checking installed bootloader")?;
         let bootloader = session.inspect_bootloader(|p| {
