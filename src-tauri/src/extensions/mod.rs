@@ -15,6 +15,32 @@ fn word(data: &[u8], i: usize) -> Option<u32> {
     Some(u32::from_le_bytes(data.get(i..i + 4)?.try_into().ok()?))
 }
 
+/// The catalog's "major.minor" form of an RVX API word.
+fn api_text(api: u32) -> String {
+    format!("{}.{}", api >> 16, api & 0xffff)
+}
+
+/// The APIs at which the core's package layout changed: rv_row and
+/// rv_menu_entry grew in 1.86 and rv_pane in 1.89, rv_pane_extra changed in
+/// 1.92, rv_menu_entry's caption_setting moved to rv_pane in 1.93, and
+/// rv_setting grew available in 1.95, captions in 1.96 and label_text and
+/// caption_text in 1.97, rv_gfx's card lost its height in 1.100, rv_screen grew
+/// settled in 1.101, 2.0 calls the core's services as imports, and
+/// rv_ui_set_colors reads 14 colour roles in 2.1. A core loads packages an SDK
+/// at or above the last entry at or below its own API packed.
+const LAYOUT_APIS: [u32; 11] = [
+    0x10056, 0x10059, 0x1005c, 0x1005d, 0x1005f, 0x10060, 0x10061, 0x10064, 0x10065, 0x20000,
+    0x20001,
+];
+
+/// The lowest header SDK a core at `api` loads, when it refuses older ones.
+fn sdk_floor(api: u32) -> Option<u32> {
+    LAYOUT_APIS
+        .into_iter()
+        .rev()
+        .find(|&floor| api >= floor && api >> 16 == floor >> 16)
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceInfo {
@@ -24,6 +50,8 @@ pub struct DeviceInfo {
     revision: Option<String>,
     api: Option<String>,
     firmware_id: Option<String>,
+    /// The lowest SDK the firmware loads packages from, when it refuses older ones.
+    sdk_floor: Option<String>,
 }
 
 impl DeviceInfo {
@@ -40,10 +68,12 @@ impl DeviceInfo {
                 let Some((major, minor)) = api.split_once('.') else {
                     return false;
                 };
-                major.parse::<u32>() == Ok(pkg.minimum >> 16)
-                    && minor
-                        .parse::<u32>()
-                        .is_ok_and(|v| v >= (pkg.minimum & 0xffff))
+                let (Ok(major), Ok(minor)) = (major.parse::<u32>(), minor.parse::<u32>()) else {
+                    return false;
+                };
+                major == pkg.minimum >> 16
+                    && minor >= (pkg.minimum & 0xffff)
+                    && sdk_floor(major << 16 | minor).is_none_or(|floor| pkg.sdk >= floor)
                     && u32::from_str_radix(target, 16) == Ok(pkg.target)
             }
             _ => dev,
@@ -61,6 +91,11 @@ pub struct Installed {
     #[serde(skip)]
     path: PathBuf,
     library: bool,
+    /// The package's minimum API and target firmware, in catalog form.
+    api: String,
+    firmware_id: String,
+    /// The SDK that packed it, in catalog form.
+    sdk: String,
 }
 
 #[derive(Serialize)]
