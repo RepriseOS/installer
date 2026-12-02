@@ -179,8 +179,13 @@ fn extension_data_moves_to_reprise_on_firmware_that_reads_it() {
     assert!(old.join("night-shift/.settings/0001").is_file());
     assert!(!root.join("Reprise/Data").exists());
 
-    // Later firmware reads /Reprise/Data: the whole folder moves once.
-    fs::write(root.join("osos-cfw.bin"), image("Development")).unwrap();
+    let mut dev = core("Development", 0x10059);
+    fs::write(root.join("osos-cfw.bin"), &dev).unwrap();
+    assert!(probe().snapshot.is_some());
+    assert!(old.join("night-shift/.settings/0001").is_file());
+
+    dev.extend_from_slice(b"/Reprise/Data/Extensions/\0");
+    fs::write(root.join("osos-cfw.bin"), dev).unwrap();
     assert!(probe().snapshot.is_some());
     assert_eq!(
         fs::read(new.join("night-shift/.settings/0001")).unwrap(),
@@ -236,8 +241,15 @@ fn theme_packs_leave_an_ipod_whose_firmware_no_longer_reads_them() {
     );
     assert_eq!(fs::read(themes.join("dark/theme.bin")).unwrap(), b"dark");
 
-    // Later firmware does not: the packs and the folder go, once.
-    fs::write(root.join("osos-cfw.bin"), image("Development")).unwrap();
+    let dev = |api| {
+        let mut bytes = core("Development", api);
+        bytes.extend_from_slice(b"/Reprise/Data/Extensions/\0");
+        bytes
+    };
+    fs::write(root.join("osos-cfw.bin"), dev(0x10059)).unwrap();
+    assert!(probe().snapshot.is_some());
+    assert!(themes.join("dark/theme.bin").is_file());
+    fs::write(root.join("osos-cfw.bin"), dev(0x1005b)).unwrap();
     assert!(probe().snapshot.is_some());
     assert!(!themes.exists());
     assert!(probe().snapshot.is_some());

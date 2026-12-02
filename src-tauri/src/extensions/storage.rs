@@ -52,7 +52,7 @@ pub(super) fn file(path: &Path) -> bool {
 pub(super) fn migrate_data(root: &Path, device: &DeviceInfo) {
     let old = root.join("Revola").join("Data");
     let old_extensions = old.join("Extensions");
-    if !device.reprise_data()
+    if !device.uses_reprise_data
         || !directory(&root.join("Revola"))
         || !directory(&old)
         || !directory(&old_extensions)
@@ -110,7 +110,7 @@ pub(super) fn migrate_data(root: &Path, device: &DeviceInfo) {
 /// and a failure only prints; the device still lists.
 pub(super) fn remove_themes(root: &Path, device: &DeviceInfo) {
     let themes = root.join("themes");
-    if !device.reprise_data() || !directory(&themes) {
+    if !device.retired_theme_packs || !directory(&themes) {
         return;
     }
     let removed = (|| -> io::Result<()> {
