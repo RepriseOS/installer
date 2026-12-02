@@ -125,6 +125,25 @@ fn take_checked(app: &AppHandle, bundle: &VerifiedBundle) -> Result<CheckedDevic
     Ok(checked)
 }
 
+// The NOR templates in packages 0.3.1 and 0.4.0 share the same installer
+// program up to the embedded bootloader header. That program rejects the
+// stock loader observed in installer #16, even when the host accepts it.
+fn require_stock_loader_support(installed_sha256: &str, image: &[u8]) -> Result<()> {
+    const AFFECTED_STOCK_LOADER: &str =
+        "44e05ac49253b1d2c1b417b00aabf9e67cdee466806f5929bb4a67c9d7edebdf";
+    const LEGACY_INSTALLER: &str =
+        "847c19688ffe0c65875e25e8016d7650e137ad91191bb5b9adaadfc4acbdd100";
+
+    if installed_sha256 == AFFECTED_STOCK_LOADER
+        && image
+            .get(..6096)
+            .is_some_and(|program| reprise_bundle::sha256(program) == LEGACY_INSTALLER)
+    {
+        return Err("This package cannot install dual boot on the Apple bootloader detected in this iPod. Installation stopped before writing to the iPod.".into());
+    }
+    Ok(())
+}
+
 fn run(
     app: &AppHandle,
     state: &InstallState,
@@ -206,6 +225,12 @@ fn run(
             bootloader.apple, bootloader.fingerprint.sha256, bootloader.fingerprint.bytes,
             bootloader.fingerprint.entrypoint, bootloader.read_bytes));
         let action = assembly::BootloaderAction::for_installed(&bootloader, &expected_bootloader);
+        if action == assembly::BootloaderAction::Install {
+            require_stock_loader_support(
+                &bootloader.fingerprint.sha256,
+                bundle.file("nor", "image")?,
+            )?;
+        }
         job.plan(action, firmware::cached(&data))?;
         session = transfer::inspect_storage(session, &helper, &bundle, &mut job)?;
         let nor = firmware::backup(&mut session, identity, action, &mut job)?;
@@ -221,4 +246,20 @@ fn run(
         transfer::install(session, &helper, &artifacts, action, &mut job)
     })();
     job.finish(outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "set REPRISE_LEGACY_NOR_IMAGE to the NOR image from 0.3.1 or 0.4.0"]
+    fn legacy_package_rejects_only_the_affected_stock_loader() {
+        let path = std::env::var_os("REPRISE_LEGACY_NOR_IMAGE").unwrap();
+        let image = std::fs::read(path).unwrap();
+        let affected = "44e05ac49253b1d2c1b417b00aabf9e67cdee466806f5929bb4a67c9d7edebdf";
+        let supported = "7caf3863376cf7890adc73601d24fbf11bc9ce89c7b40366fd61b45a1d6633e8";
+        assert!(require_stock_loader_support(affected, &image).is_err());
+        assert!(require_stock_loader_support(supported, &image).is_ok());
+    }
 }
