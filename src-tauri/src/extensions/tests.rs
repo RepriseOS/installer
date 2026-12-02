@@ -414,6 +414,11 @@ fn layout_floor_refuses_packages_from_older_sdks() {
         assert!(!device.allows(&imports));
         assert!(device.allows(&roles));
     }
+    let indicators = parse(&packed_at("sample", "2.0.2", 0x20004, 0x20004, None).data).unwrap();
+    let device = firmware::identify(&core("0.5.0", 0x20004), "iPod".into()).unwrap();
+    assert_eq!(device.sdk_floor.as_deref(), Some("2.4"));
+    assert!(!device.allows(&roles));
+    assert!(device.allows(&indicators));
     let next_major = firmware::identify(&core("0.5.0", 0x30000), "iPod".into()).unwrap();
     assert_eq!(next_major.sdk_floor, None);
     let tmp = tempfile::tempdir().unwrap();
