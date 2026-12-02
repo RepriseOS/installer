@@ -5,6 +5,7 @@ import { InstallerScreen } from "./ui/InstallerScreen";
 
 interface IMainScreenProps {
   onInstall: () => void;
+  onUninstall: () => void;
   onManageExtensions: () => void;
   onAbout: () => void;
   installDisabled?: boolean;
@@ -13,6 +14,7 @@ interface IMainScreenProps {
 
 const MainScreen: React.FC<IMainScreenProps> = ({
   onInstall,
+  onUninstall,
   onManageExtensions,
   onAbout,
   installDisabled,
@@ -36,6 +38,12 @@ const MainScreen: React.FC<IMainScreenProps> = ({
           title="Manage extensions"
           description="Add, update or remove extensions on a connected iPod."
           onClick={onManageExtensions}
+          disabled={installDisabled}
+        />
+        <ChoiceButton
+          title="Uninstall RepriseOS"
+          description="Restore Apple’s bootloader and remove RepriseOS from your iPod."
+          onClick={onUninstall}
           disabled={installDisabled}
         />
       </InstallerScreen.Actions>
