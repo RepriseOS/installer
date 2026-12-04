@@ -50,7 +50,12 @@ const HoldButton: React.FC<IHoldButtonProps> = ({ onComplete, duration = 3, desc
       duration,
       ease: "linear",
       onComplete: () => {
-        if (!inputRef.current || document.hidden || !document.hasFocus()) {
+        const activeInput = inputRef.current;
+        if (
+          !activeInput ||
+          document.hidden ||
+          (activeInput === "keyboard" && !document.hasFocus())
+        ) {
           cancel();
           return;
         }
@@ -75,6 +80,7 @@ const HoldButton: React.FC<IHoldButtonProps> = ({ onComplete, duration = 3, desc
       }}
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary) return;
+        event.preventDefault();
         event.currentTarget.focus();
         event.currentTarget.setPointerCapture(event.pointerId);
         start("pointer");
@@ -97,7 +103,9 @@ const HoldButton: React.FC<IHoldButtonProps> = ({ onComplete, duration = 3, desc
       onLostPointerCapture={() => {
         if (inputRef.current === "pointer") cancel();
       }}
-      onBlur={cancel}
+      onBlur={() => {
+        if (inputRef.current === "keyboard") cancel();
+      }}
       onKeyDown={(event) => {
         if (event.key === "Escape") cancel();
         if (event.key !== " " && event.key !== "Enter") return;
