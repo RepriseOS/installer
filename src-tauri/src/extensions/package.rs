@@ -1,6 +1,6 @@
 use super::{word, Result};
 
-pub(super) struct Package {
+pub(crate) struct Package {
     pub id: String,
     pub name: String,
     pub version: String,
@@ -20,7 +20,7 @@ pub(super) fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_'))
 }
 
-pub(super) fn parse(bytes: &[u8]) -> Result<Package> {
+pub(crate) fn parse(bytes: &[u8]) -> Result<Package> {
     let bad = "Invalid RVX package";
     let w = |offset| word(bytes, offset).ok_or(bad);
     let len = w(16)? as usize;

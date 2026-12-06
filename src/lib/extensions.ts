@@ -1,3 +1,4 @@
+import { invoke } from "./backend.ts";
 import {
   type CatalogEntry,
   type Compatibility,
@@ -36,6 +37,8 @@ export interface ExtensionsState {
     status: "idle" | "loading" | "ready" | "absent" | "error";
     info: DeviceInfo | null;
     installed: InstalledExtension[];
+    games?: { id: string; version: string }[];
+    unrecognized?: string[];
     error?: string;
   };
   operations: Record<string, Operation>;
@@ -193,7 +196,11 @@ export function entryStatus(entry: CatalogEntry, current = state): EntryStatus {
 export function availableUpdates(current = state) {
   return current.catalog.entries.filter((entry) => {
     const status = entryStatus(entry, current);
-    return status.updateAvailable && status.compatibility?.compatible;
+    const rebuild =
+      status.canReplace &&
+      status.installed &&
+      compareVersions(entry.version, status.installed) === 0;
+    return (status.updateAvailable || rebuild) && status.compatibility?.compatible;
   });
 }
 
@@ -348,6 +355,25 @@ export async function removeExtension(id: string) {
   }
 }
 
+export async function changeGame(
+  id: string,
+  download?: { version: string; url: string; size: number; sha256: string },
+) {
+  const token = state.device.info?.token;
+  if (!token || operationRunning()) return;
+  const installed = state.device.games?.some((game) => game.id === id);
+  const kind = download ? (installed ? "update" : "install") : "remove";
+  await runSteps("game/" + id, kind, [
+    {
+      label: download ? "Download, verify and install game" : "Remove game",
+      run: async () => {
+        if (download) await invoke("install_game", { token, game: { ...download, id } });
+        else await invoke("remove_game", { token, id });
+      },
+    },
+  ]);
+}
+
 export async function updateAll() {
   const token = state.device.info?.token;
   for (const entry of availableUpdates()) {
@@ -407,7 +433,13 @@ async function refreshDevice(signal?: AbortSignal) {
       ...state,
       ...(changed && { operations: {}, restartNeeded: false, eject: { status: "idle" as const } }),
       device: snapshot
-        ? { status: "ready", info: snapshot.device, installed: snapshot.installed }
+        ? {
+            status: "ready",
+            info: snapshot.device,
+            installed: snapshot.installed,
+            games: snapshot.games,
+            unrecognized: snapshot.unrecognized,
+          }
         : { status: "absent", info: null, installed: [] },
     });
   } catch (error) {

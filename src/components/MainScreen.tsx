@@ -36,7 +36,7 @@ const MainScreen: React.FC<IMainScreenProps> = ({
         />
         <ChoiceButton
           title="Manage extensions"
-          description="Add, update or remove extensions on a connected iPod."
+          description="Add, update or remove extensions and games on a connected iPod."
           onClick={onManageExtensions}
           disabled={installDisabled}
         />

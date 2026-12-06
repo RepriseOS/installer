@@ -1,8 +1,6 @@
 use super::{
     firmware,
-    storage::{
-        directory, file, inventory, regular, FIRMWARE_FILES, FIRMWARE_FOLDER, ROOT_FIRMWARE_FILES,
-    },
+    storage::{directory, file, regular, FIRMWARE_FILES, FIRMWARE_FOLDER, ROOT_FIRMWARE_FILES},
     DeviceRead, Mount, Result, Snapshot,
 };
 use sha2::{Digest, Sha256};
@@ -230,8 +228,11 @@ pub(super) fn read_mounts(
             super::storage::migrate_data(&m.root, &m.device);
             super::storage::remove_themes(&m.root, &m.device);
             super::storage::remove_root_firmware(&m.root, &m.device);
+            let (installed, unrecognized) = super::storage::scan(&m.root)?;
             Some(Snapshot {
-                installed: inventory(&m.root)?,
+                installed,
+                unrecognized,
+                games: super::games::inventory(&m.root).map_err(|e| e.to_string())?,
                 token: m.token,
                 device: m.device,
             })

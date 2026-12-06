@@ -48,7 +48,7 @@ fn phase_index(name: &str) -> usize {
 /// The phase a stage key belongs to.
 fn phase_of(stage: &str) -> Option<usize> {
     let phase = match stage {
-        "uploadLoader" | "uploadOsos" => "upload",
+        "uploadLoader" | "uploadOsos" | "uploadExtensions" => "upload",
         "bootloader" | "restart" => "handoff",
         other => other,
     };

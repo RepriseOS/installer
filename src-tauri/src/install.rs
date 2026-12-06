@@ -1,6 +1,7 @@
 pub(super) mod diagnostics;
 mod firmware;
 mod job;
+mod migration;
 mod transfer;
 pub mod uninstall;
 
@@ -244,7 +245,13 @@ fn run(
             )?;
         }
         job.plan(action, firmware::cached(&data))?;
-        session = transfer::inspect_storage(session, &helper, &bundle, &mut job)?;
+        let (returned, storage) = transfer::inspect_storage(session, &helper, &bundle, &mut job)?;
+        session = returned;
+        let migration = migration::plan(&bundle, storage.extensions.as_ref())?;
+        for decision in &migration.summary {
+            job.emit(decision, None);
+        }
+        job.save_json("extension-migration.json", &migration.summary)?;
         let nor = firmware::backup(&mut session, identity, action, &mut job)?;
         let artifacts = firmware::assemble(
             &mut session,
@@ -255,7 +262,7 @@ fn run(
             hardware_policy,
             &mut job,
         )?;
-        transfer::install(session, &helper, &artifacts, action, &mut job)
+        transfer::install(session, &helper, &artifacts, migration, action, &mut job)
     })();
     job.finish(outcome)
 }

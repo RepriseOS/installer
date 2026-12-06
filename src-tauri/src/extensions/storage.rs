@@ -17,7 +17,7 @@ pub(super) const FIRMWARE_FILES: [&str; 2] = ["reprise.bin", "loader.bin"];
 /// The same two files of releases through 0.4.0, at the disk root.
 pub(super) const ROOT_FIRMWARE_FILES: [&str; 2] = ["osos-cfw.bin", "cfw-loader.bin"];
 
-fn link(m: &Metadata) -> bool {
+pub(super) fn link(m: &Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -191,12 +191,16 @@ pub(super) fn folder(root: &Path, which: &str, create: bool) -> Result<Option<Pa
     if ![PRIMARY, LEGACY].contains(&which) {
         return Err("Unknown extension folder".into());
     }
+    checked_folder(root, which, create)
+}
+
+pub(super) fn checked_folder(root: &Path, which: &str, create: bool) -> Result<Option<PathBuf>> {
     let mut dir = root.to_path_buf();
     for part in which.trim_matches('/').split('/') {
         dir.push(part);
         match fs::symlink_metadata(&dir) {
             Ok(m) if m.is_dir() && !link(&m) => (),
-            Ok(_) => return Err("Unsafe extension folder".into()),
+            Ok(_) => return Err("Expected an ordinary folder".into()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 if !create {
                     return Ok(None);
@@ -210,7 +214,12 @@ pub(super) fn folder(root: &Path, which: &str, create: bool) -> Result<Option<Pa
 }
 
 pub(super) fn inventory(root: &Path) -> Result<Vec<Installed>> {
+    scan(root).map(|(files, _)| files)
+}
+
+pub(super) fn scan(root: &Path) -> Result<(Vec<Installed>, Vec<String>)> {
     let mut files = Vec::new();
+    let mut unrecognized = Vec::new();
     for which in [PRIMARY, LEGACY] {
         let Some(dir) = folder(root, which, false)? else {
             continue;
@@ -227,7 +236,9 @@ pub(super) fn inventory(root: &Path) -> Result<Vec<Installed>> {
                 continue;
             }
             let m = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+            let display = || format!("{which}{}", path.file_name().unwrap().to_string_lossy());
             if !m.is_file() || link(&m) || m.len() > MAX_PACKAGE as u64 {
+                unrecognized.push(display());
                 continue;
             }
             let mut bytes = Vec::new();
@@ -248,11 +259,14 @@ pub(super) fn inventory(root: &Path) -> Result<Vec<Installed>> {
                     folder: which.into(),
                     path,
                 });
+            } else {
+                unrecognized.push(display());
             }
         }
     }
     files.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(files)
+    unrecognized.sort();
+    Ok((files, unrecognized))
 }
 
 pub(super) fn write(mount: &Mount, request: WritePackage) -> Result<()> {

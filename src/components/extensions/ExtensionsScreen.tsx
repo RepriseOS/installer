@@ -15,8 +15,8 @@ import { Button } from "../ui/Button";
 import { CheckStatusIndicator } from "../ui/CheckList";
 import { ExtensionDetails } from "./ExtensionDetails";
 import { ExtensionRow } from "./ExtensionRow";
-
 import { ExtensionsToolbar, type Filters, type Tab } from "./ExtensionsToolbar";
+import { GamesView } from "./GamesView";
 import { RestartPanel } from "./RestartPanel";
 
 const pageSize = 12;
@@ -78,15 +78,29 @@ const ExtensionsScreen: React.FC<IExtensionsScreenProps> = ({ onBack }) => {
             selected && "sr-only",
           )}
         >
-          {tab === "browse" ? "Extensions" : tab === "installed" ? "Installed" : "Updates"}
+          {tab === "browse"
+            ? "Extensions"
+            : tab === "games"
+              ? "Games"
+              : tab === "installed"
+                ? "Installed"
+                : "Updates"}
         </h1>
 
         <DeviceLine state={state} />
 
         <RestartPanel state={state} />
+        {tab === "installed" &&
+          device.unrecognized?.map((path) => (
+            <p key={path} className="mt-2 text-sm text-body">
+              Unrecognized extension: {path}
+            </p>
+          ))}
 
         <div className="mt-5">
-          {selected && selectedEntry ? (
+          {tab === "games" ? (
+            <GamesView manager={state} selected={selected} onOpen={setSelected} />
+          ) : selected && selectedEntry ? (
             <ExtensionDetails state={state} entry={selectedEntry} onOpen={setSelected} />
           ) : loading ? (
             <p className="flex items-center gap-2 py-6 text-[13px] text-body" role="status">

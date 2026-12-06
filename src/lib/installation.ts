@@ -37,6 +37,7 @@ const labels: Record<string, string> = {
   decrypt: "Preparing Apple firmware",
   assemble: "Preparing RepriseOS",
   uploadLoader: "Uploading companion loader",
+  uploadExtensions: "Installing core extensions",
   uploadOsos: "Uploading RepriseOS",
   removeFiles: "Removing RepriseOS files",
   bootloader: "Preparing bootloader installer",

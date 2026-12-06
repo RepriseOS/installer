@@ -28,6 +28,9 @@ interface IExtensionDetailsProps {
 
 const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOpen }) => {
   const status = entryStatus(entry, state);
+  let installLabel = "Install";
+  if (status.updateAvailable) installLabel = "Update";
+  else if (status.canReplace) installLabel = "Replace";
   const { indicator, steps } = useExtensionOperation(
     entry.id,
     state.operations[entry.id],
@@ -100,7 +103,7 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
                   disabled={busy || !deviceReady || !compatible}
                   onClick={() => void installExtension(entry.id)}
                 >
-                  <Button.Label>{status.updateAvailable ? "Update" : "Install"}</Button.Label>
+                  <Button.Label>{installLabel}</Button.Label>
                 </Button.Root>
               )}
             </div>

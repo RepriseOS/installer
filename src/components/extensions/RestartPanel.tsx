@@ -106,8 +106,8 @@ const RestartPanel: React.FC<{ state: ExtensionsState }> = ({ state }) => {
     );
   }
 
-  const changes = Object.values(state.operations).filter(
-    (operation) => operation.status === "done",
+  const changes = Object.entries(state.operations).filter(
+    ([id, operation]) => !id.startsWith("game/") && operation.status === "done",
   ).length;
 
   return (

@@ -60,7 +60,9 @@ fn package_accepts_classic_hardware_independent_of_model_and_installed_firmware(
 #[ignore = "requires saved IPSW, NOR and built release ZIP; set REPRISE_FIRMWARE_ROOT"]
 fn release_package_replays_with_each_devices_identity() {
     let root = PathBuf::from(std::env::var_os("REPRISE_FIRMWARE_ROOT").expect("firmware root"));
-    let built = root.join("build/releases/classic");
+    let built = std::env::var_os("REPRISE_ASSEMBLY_BUILD")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("build/releases/classic"));
     let bundle =
         VerifiedBundle::load_local_zip(&built.join("repriseos.zip"), env!("CARGO_PKG_VERSION"))
             .unwrap();

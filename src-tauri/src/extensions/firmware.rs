@@ -7,7 +7,7 @@ fn locate(bytes: &[u8], needle: &[u8]) -> Option<usize> {
     bytes.windows(needle.len()).position(|s| s == needle)
 }
 
-fn capabilities(payload: &[u8]) -> Option<(u32, u32)> {
+pub(crate) fn capabilities(payload: &[u8]) -> Option<(u32, u32)> {
     if let Some(pos) = locate(payload, CAPABILITIES) {
         let record = payload.get(pos + CAPABILITIES.len()..)?;
         return Some((word(record, 0)?, word(record, 4)?));

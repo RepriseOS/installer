@@ -1,5 +1,6 @@
 use super::{
     job::{InstallOutcome, Job},
+    migration::Migration,
     Result,
 };
 use reprise_bundle::{
@@ -33,7 +34,7 @@ pub(super) fn inspect_storage(
     helper: &UploadHelper,
     bundle: &VerifiedBundle,
     job: &mut Job<'_>,
-) -> Result<Session> {
+) -> Result<(Session, reprise_device::StorageReport)> {
     job.stage("storage", "Checking storage")?;
     let required = assembly::disk_bytes(bundle)?;
     let directory = job.directory.clone();
@@ -51,38 +52,53 @@ pub(super) fn inspect_storage(
         None,
     );
 
-    Ok(returned)
+    Ok((returned, storage))
 }
 
 /// One install file: its job stage, the name shown in progress and where it goes.
-struct Upload<'a> {
-    stage: &'static str,
-    name: &'static str,
-    destination: &'static str,
-    bytes: &'a [u8],
+pub(super) struct Upload<'a> {
+    pub(super) stage: &'static str,
+    pub(super) name: &'a str,
+    pub(super) destination: String,
+    pub(super) overwrite: bool,
+    pub(super) bytes: &'a [u8],
 }
 
 pub(super) fn install(
     mut session: Session,
     helper: &UploadHelper,
     artifacts: &Artifacts,
+    migration: Migration<'_>,
     action: assembly::BootloaderAction,
     job: &mut Job<'_>,
 ) -> Result<InstallOutcome> {
-    let uploads = [
+    let mut uploads = vec![
         Upload {
             stage: "uploadLoader",
             name: "companion loader",
-            destination: "/Reprise/Firmware/loader.bin",
+            destination: "/Reprise/Firmware/loader.bin".into(),
+            overwrite: true,
             bytes: &artifacts.companion,
         },
         Upload {
             stage: "uploadOsos",
             name: "RepriseOS",
-            destination: "/Reprise/Firmware/reprise.bin",
+            destination: "/Reprise/Firmware/reprise.bin".into(),
+            overwrite: true,
             bytes: &artifacts.osos,
         },
     ];
+    uploads.extend(migration.files);
+    let first_batch = uploads.len();
+    if migration.record {
+        uploads.push(Upload {
+            stage: "uploadExtensions",
+            name: "migration receipt",
+            destination: "/Reprise/Firmware/core-extensions-v1.done".into(),
+            overwrite: false,
+            bytes: b"RepriseOS core extensions v1\n",
+        });
+    }
     let weights: Vec<u64> = uploads
         .iter()
         .map(|u| FILE_OVERHEAD_BYTES + u.bytes.len() as u64)
@@ -92,7 +108,17 @@ pub(super) fn install(
         (weights.iter().sum::<u64>() / BYTES_PER_SECOND) as u32,
     );
     if helper.supports_batch_upload() {
-        session = upload_batch(session, helper, &uploads, &weights, 0, job)?;
+        session = upload_batch(session, helper, &uploads[..first_batch], &weights, 0, job)?;
+        if migration.record {
+            session = upload_batch(
+                session,
+                helper,
+                &uploads[first_batch..],
+                &weights,
+                first_batch,
+                job,
+            )?;
+        }
     } else {
         // Older packages' helpers take one file per launch.
         for (first, file) in uploads.iter().enumerate() {
@@ -137,6 +163,16 @@ fn upload_batch(
     first: usize,
     job: &mut Job<'_>,
 ) -> Result<Session> {
+    let report_name = |file: &Upload| {
+        if file.stage == "uploadExtensions" {
+            format!(
+                "upload-{}.json",
+                file.destination.rsplit('/').next().unwrap()
+            )
+        } else {
+            format!("{}.json", file.stage)
+        }
+    };
     let total_weight: u64 = weights.iter().sum();
     let mut cursors: Vec<Cursor<&[u8]>> = uploads.iter().map(|u| Cursor::new(u.bytes)).collect();
     let mut files: Vec<UploadFile<'_>> = cursors
@@ -145,8 +181,8 @@ fn upload_batch(
         .map(|(input, upload)| UploadFile {
             input,
             options: UploadOptions {
-                destination: upload.destination.into(),
-                overwrite: true,
+                destination: upload.destination.clone(),
+                overwrite: upload.overwrite,
             },
         })
         .collect();
@@ -202,7 +238,7 @@ fn upload_batch(
         Ok(uploaded) => (uploaded.session, uploaded.reports),
         Err(failure) => {
             for (upload, report) in uploads.iter().zip(&failure.reports) {
-                if let Err(e) = job.save_json(&format!("{}.json", upload.stage), report) {
+                if let Err(e) = job.save_json(&report_name(upload), report) {
                     job.log(format!("Could not save {}.json: {e}", upload.stage));
                 }
             }
@@ -210,7 +246,7 @@ fn upload_batch(
         }
     };
     for (upload, report) in uploads.iter().zip(&reports) {
-        job.save_json(&format!("{}.json", upload.stage), report)?;
+        job.save_json(&report_name(upload), report)?;
     }
     Ok(session)
 }

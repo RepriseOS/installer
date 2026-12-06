@@ -53,6 +53,8 @@ pub fn run() {
             extensions::read_extension_device,
             extensions::eject::eject_and_reboot,
             extensions::write_extension,
+            extensions::games::install_game,
+            extensions::games::remove_game,
             extensions::remove_extension,
             install::install,
             install::uninstall::uninstall,

@@ -1,7 +1,8 @@
 pub(crate) mod eject;
-mod firmware;
+pub(crate) mod firmware;
+pub(crate) mod games;
 mod mounts;
-mod package;
+pub(crate) mod package;
 mod storage;
 
 use serde::{Deserialize, Serialize};
@@ -35,7 +36,7 @@ const LAYOUT_APIS: [u32; 12] = [
 ];
 
 /// The lowest header SDK a core at `api` loads, when it refuses older ones.
-fn sdk_floor(api: u32) -> Option<u32> {
+pub(crate) fn sdk_floor(api: u32) -> Option<u32> {
     LAYOUT_APIS
         .into_iter()
         .rev()
@@ -114,6 +115,8 @@ pub struct Snapshot {
     token: String,
     device: DeviceInfo,
     installed: Vec<Installed>,
+    games: Vec<games::InstalledGame>,
+    unrecognized: Vec<String>,
 }
 
 struct Mount {

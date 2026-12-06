@@ -62,13 +62,11 @@ const ExtensionRow: React.FC<IExtensionRowProps> = ({ state, entry, copies, mode
     label = { text: "Compatible", tone: "ok" };
   }
 
-  const action = update
-    ? "update"
-    : mode === "installed"
-      ? "remove"
-      : (!status?.installed && compatible) || status?.canReplace
-        ? "install"
-        : null;
+  let action: string | null = null;
+  if (update) action = "Update";
+  else if (mode === "installed") action = "Remove";
+  else if (status?.canReplace) action = "Replace";
+  else if (!status?.installed && compatible) action = "Install";
 
   return (
     <li className="border-t border-[#e2dfda] first:border-t-0">
@@ -138,13 +136,11 @@ const ExtensionRow: React.FC<IExtensionRowProps> = ({ state, entry, copies, mode
                   disabled={busy || !deviceReady}
                   onClick={(event) => {
                     event.stopPropagation();
-                    if (action === "remove") void removeExtension(id);
+                    if (action === "Remove") void removeExtension(id);
                     else void installExtension(id);
                   }}
                 >
-                  <Button.Label>
-                    {action === "install" ? "Install" : action === "update" ? "Update" : "Remove"}
-                  </Button.Label>
+                  <Button.Label>{action}</Button.Label>
                 </Button.Root>
               )}
             </div>

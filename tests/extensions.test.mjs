@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import {
   checkCompatibility,
   compareVersions,
@@ -11,6 +12,7 @@ import {
 } from "../src/lib/catalog.ts";
 import {
   availableUpdates,
+  changeGame,
   checkExtensionMounts,
   configureExtensions,
   ejectAndReboot,
@@ -219,6 +221,7 @@ test("a copy whose required library the firmware skips does not load either", as
   assert.equal(installedCompatibility("crossfeed").reason, "Missing required library Dsp");
   const crossfeed = getExtensionsState().catalog.entries.find((item) => item.id === "crossfeed");
   assert.equal(entryStatus(crossfeed).canReplace, true);
+  assert.ok(availableUpdates().some((entry) => entry.id === "crossfeed"));
 });
 
 test("a library copy the firmware skips is reinstalled with its dependent", async () => {
@@ -536,4 +539,27 @@ test("a pending mount probe cannot undo a newer eject", async () => {
   await pending;
   assert.equal(getExtensionsState().device.status, "absent");
   assert.equal(getExtensionsState().eject.status, "ejected");
+});
+
+test("game changes preserve the pending extension restart state", async (t) => {
+  const previous = globalThis.window;
+  globalThis.window = { crypto: globalThis.crypto };
+  t.after(() => {
+    globalThis.window = previous;
+  });
+  mockIPC(() => undefined);
+  configureExtensions({ fetch: fakeFetch(), device: simulatedDevice(), catalogUrl: base });
+  await loadExtensions();
+  await changeGame("bounce", {
+    version: "0.2",
+    url: "https://example.test/bounce.zip",
+    size: 10,
+    sha256: "00".repeat(32),
+  });
+  assert.equal(getExtensionsState().operations["game/bounce"].status, "done");
+  assert.equal(getExtensionsState().restartNeeded, false);
+  await installExtension("night-shift");
+  await changeGame("bounce");
+  assert.equal(getExtensionsState().operations["game/bounce"].status, "done");
+  assert.equal(getExtensionsState().restartNeeded, true);
 });

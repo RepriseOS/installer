@@ -18,6 +18,8 @@ export interface InstalledExtension {
 }
 
 export interface DeviceSnapshot {
+  games?: { id: string; version: string }[];
+  unrecognized?: string[];
   device: DeviceInfo;
   installed: InstalledExtension[];
 }

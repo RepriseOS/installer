@@ -3,7 +3,7 @@ import { cn } from "../../lib/cn";
 import { type ExtensionsState, loadExtensions, operationRunning } from "../../lib/extensions";
 import { Button } from "../ui/Button";
 
-export type Tab = "browse" | "installed" | "updates";
+export type Tab = "browse" | "games" | "installed" | "updates";
 export interface Filters {
   query: string;
   category: Category | "all";
@@ -42,7 +42,8 @@ export function ExtensionsToolbar({
     ),
   ].sort();
   const tabs: { id: Tab; label: string; count?: number; badge?: boolean }[] = [
-    { id: "browse", label: "Browse" },
+    { id: "browse", label: "Extensions" },
+    { id: "games", label: "Games" },
     { id: "installed", label: "Installed", count: installedCount },
     { id: "updates", label: "Updates", count: updateCount, badge: updateCount > 0 },
   ];
@@ -66,7 +67,7 @@ export function ExtensionsToolbar({
                 strokeLinejoin="round"
               />
             </svg>
-            {selected ? "Extensions" : "RepriseOS"}
+            {selected ? (tab === "games" ? "Games" : "Extensions") : "RepriseOS"}
           </Button.Label>
         </Button.Root>
         <nav
