@@ -41,7 +41,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Package> {
     // Listed libraries, then how many of them are optional; those come last.
     let (listed, optional) = (short(52), short(54));
     if word(m, 0) != Some(0x464d5652)
-        || word(m, 4) != Some(4)
+        || word(m, 4) != Some(5)
         || !(1..=15).contains(&modules)
         || modules > entries
         || sites > 8
@@ -62,11 +62,16 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Package> {
         std::str::from_utf8(&rest[..end]).map_err(|_| bad.into())
     };
     let id = string(short(28))?;
-    if !valid_id(id) {
+    let repository = string(short(40))?;
+    if !valid_id(id)
+        || repository
+            .strip_prefix("https://")
+            .is_none_or(str::is_empty)
+    {
         return Err(bad.into());
     }
     let mut requires = Vec::new();
-    let mut offset = short(44);
+    let mut offset = short(46);
     for _ in 0..listed {
         let dep = string(offset)?;
         if !valid_id(dep) {
@@ -89,7 +94,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Package> {
         version: string(short(34))?.to_owned(),
         requires,
         minimum,
-        library: short(46) == 5,
+        library: short(48) == 5,
         target: w(12)?,
         sdk: w(8)?,
     })

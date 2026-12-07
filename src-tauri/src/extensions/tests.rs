@@ -38,23 +38,30 @@ fn packed_at(
 ) -> WritePackage {
     let mut manifest = vec![0; 64];
     let mut strings = Vec::new();
-    for (index, value) in [id, id, "extension", version, "author", "MIT", ""]
-        .into_iter()
-        .enumerate()
-    {
+    let texts = [
+        id,
+        id,
+        "extension",
+        version,
+        "author",
+        "MIT",
+        "https://example.org/r",
+        "",
+    ];
+    for (index, value) in texts.into_iter().enumerate() {
         manifest[28 + index * 2..30 + index * 2]
             .copy_from_slice(&(strings.len() as u16).to_le_bytes());
         strings.extend(value.bytes().chain([0]));
     }
     if let Some(dep) = dependency {
         manifest[52] = 1;
-        manifest[44..46].copy_from_slice(&(strings.len() as u16).to_le_bytes());
+        manifest[46..48].copy_from_slice(&(strings.len() as u16).to_le_bytes());
         strings.extend(dep.bytes().chain([0]));
     }
-    manifest[46] = if id == "dsp" { 5 } else { 1 };
+    manifest[48] = if id == "dsp" { 5 } else { 1 };
     for (at, value) in [
         (0, 0x464d5652u32),
-        (4, 4),
+        (4, 5),
         (8, minimum),
         (16, 1),
         (24, strings.len() as u32),
@@ -159,6 +166,23 @@ fn optional_libraries_need_not_be_installed() {
     assert_eq!(inventory(root).unwrap()[0].id, "night-shift");
     // More optional libraries than listed ones.
     assert!(parse(&optional(2).data).is_err());
+}
+
+#[test]
+fn repository_must_be_an_https_url() {
+    let with = |repository: &[u8]| {
+        let mut data = request("sample", "1.0.0", 81, None).data;
+        let at = data.windows(8).position(|w| w == b"https://").unwrap();
+        data[at..at + 21].copy_from_slice(repository);
+        let hash = data[28..].iter().fold(2166136261u32, |h, b| {
+            (h ^ u32::from(*b)).wrapping_mul(16777619)
+        });
+        data[24..28].copy_from_slice(&hash.to_le_bytes());
+        data
+    };
+    assert!(parse(&with(b"https://example.org/r")).is_ok());
+    assert!(parse(&with(b"http://example.org/r\0")).is_err());
+    assert!(parse(&with(b"https://\0\0\0\0\0\0\0\0\0\0\0\0\0")).is_err());
 }
 
 #[test]
@@ -419,6 +443,12 @@ fn layout_floor_refuses_packages_from_older_sdks() {
     assert_eq!(device.sdk_floor.as_deref(), Some("2.4"));
     assert!(!device.allows(&roles));
     assert!(device.allows(&indicators));
+    let repository = parse(&packed_at("sample", "2.0.3", 0x20005, 0x20005, None).data).unwrap();
+    assert!(!device.allows(&repository));
+    let device = firmware::identify(&core("0.6.0", 0x20005), "iPod".into()).unwrap();
+    assert_eq!(device.sdk_floor.as_deref(), Some("2.5"));
+    assert!(!device.allows(&indicators));
+    assert!(device.allows(&repository));
     let next_major = firmware::identify(&core("0.5.0", 0x30000), "iPod".into()).unwrap();
     assert_eq!(next_major.sdk_floor, None);
     let tmp = tempfile::tempdir().unwrap();

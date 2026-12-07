@@ -26,13 +26,13 @@ fn api_text(api: u32) -> String {
 /// 1.92, rv_menu_entry's caption_setting moved to rv_pane in 1.93, and
 /// rv_setting grew available in 1.95, captions in 1.96 and label_text and
 /// caption_text in 1.97, rv_gfx's card lost its height in 1.100, rv_screen grew
-/// settled in 1.101, 2.0 calls the core's services as imports,
-/// rv_ui_set_colors reads 14 colour roles in 2.1, and rv_descriptor grew
-/// indicators in 2.4. A core loads packages an SDK at or above the last entry
-/// at or below its own API packed.
-const LAYOUT_APIS: [u32; 12] = [
+/// settled in 1.101, 2.0 calls the core's services as imports, rv_ui_set_colors
+/// reads 14 colour roles in 2.1, rv_descriptor grew indicators in 2.4, and the
+/// manifest grew the repository in 2.5. A core loads packages an SDK at or
+/// above the last entry at or below its own API packed.
+const LAYOUT_APIS: [u32; 13] = [
     0x10056, 0x10059, 0x1005c, 0x1005d, 0x1005f, 0x10060, 0x10061, 0x10064, 0x10065, 0x20000,
-    0x20001, 0x20004,
+    0x20001, 0x20004, 0x20005,
 ];
 
 /// The lowest header SDK a core at `api` loads, when it refuses older ones.
