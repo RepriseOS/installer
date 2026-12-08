@@ -117,6 +117,53 @@ fn a_library_has_the_flag_or_the_old_category() {
 }
 
 #[test]
+#[ignore = "requires REPRISE_V4_PACKAGE and REPRISE_TEST_PACKAGE with rebuilt default extensions"]
+fn replace_installed_v4_extensions() {
+    let bundle = |key| {
+        let path = PathBuf::from(std::env::var_os(key).unwrap());
+        reprise_bundle::VerifiedBundle::load_local_zip(&path, env!("CARGO_PKG_VERSION")).unwrap()
+    };
+    let old = bundle("REPRISE_V4_PACKAGE");
+    let new = bundle("REPRISE_TEST_PACKAGE");
+    let tmp = tempfile::tempdir().unwrap();
+    let mount = Mount {
+        root: tmp.path().into(),
+        device: firmware::identify(&core("0.5.2", 0x20006), "iPod".into()).unwrap(),
+        token: "test".into(),
+    };
+    let dir = folder(tmp.path(), PRIMARY, true).unwrap().unwrap();
+    for key in old.manifest().components["extensions"].files.keys() {
+        let bytes = old.file("extensions", key).unwrap();
+        assert_eq!(word(bytes, 32), Some(4));
+        fs::write(dir.join(format!("old-{key}.rvx")), bytes).unwrap();
+    }
+    let (installed, unknown) = storage::scan(tmp.path()).unwrap();
+    assert!(unknown.is_empty());
+    assert_eq!(installed.len(), 10);
+    assert!(installed.iter().any(|e| e.id == "dsp" && e.library));
+    let eq = installed.iter().find(|e| e.id == "equalizer").unwrap();
+    assert_eq!(eq.requires, ["dsp"]);
+    for key in ["dsp", "equalizer"] {
+        let previous = parse(old.file("extensions", key).unwrap()).unwrap();
+        assert!(!mount.device.allows(&previous));
+        let data = new.file("extensions", key).unwrap();
+        let package = parse(data).unwrap();
+        write(
+            &mount,
+            WritePackage {
+                id: package.id,
+                version: package.version,
+                sha256: format!("{:x}", Sha256::digest(data)),
+                data: data.to_vec(),
+            },
+        )
+        .unwrap();
+        assert_eq!(fs::read(dir.join(format!("old-{key}.rvx"))).unwrap(), data);
+    }
+    assert_eq!(inventory(tmp.path()).unwrap().len(), installed.len());
+}
+
+#[test]
 fn mounted_install_update_and_remove() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();

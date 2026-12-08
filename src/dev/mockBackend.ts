@@ -108,6 +108,14 @@ export function createMockBackend(
           filename: command === "choose_local_package" ? "repriseos.zip" : null,
         };
       case "install":
+        if (scenario.screen === "success") {
+          return {
+            operation: scenario.checkExtensions ? "update" : "install",
+            outcome: scenario.checkExtensions ? "files_updated" : "installer_sent",
+            backup_path: "Simulated backup (no files written)",
+            check_extensions: !!scenario.checkExtensions,
+          };
+        }
         cancelled = false;
         return away(simulateInstallation(scenario, channel(args), wait, () => cancelled));
       case "uninstall":

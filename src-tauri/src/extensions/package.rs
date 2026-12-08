@@ -40,15 +40,20 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Package> {
     let sites = word(m, 20).unwrap() as usize;
     // Listed libraries, then how many of them are optional; those come last.
     let (listed, optional) = (short(52), short(54));
+    let sdk = w(8)?;
+    let (libraries, category, has_repository) = match word(m, 4) {
+        Some(4) if sdk < 0x20005 => (44, 46, false),
+        Some(5) => (46, 48, true),
+        _ => return Err(bad.into()),
+    };
     if word(m, 0) != Some(0x464d5652)
-        || word(m, 4) != Some(5)
         || !(1..=15).contains(&modules)
         || modules > entries
         || sites > 8
         || listed > 4
         || optional > listed
-        || minimum >> 16 != w(8)? >> 16
-        || minimum > w(8)?
+        || minimum >> 16 != sdk >> 16
+        || minimum > sdk
     {
         return Err(bad.into());
     }
@@ -62,16 +67,18 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Package> {
         std::str::from_utf8(&rest[..end]).map_err(|_| bad.into())
     };
     let id = string(short(28))?;
-    let repository = string(short(40))?;
-    if !valid_id(id)
-        || repository
+    if !valid_id(id) {
+        return Err(bad.into());
+    }
+    if has_repository
+        && string(short(40))?
             .strip_prefix("https://")
             .is_none_or(str::is_empty)
     {
         return Err(bad.into());
     }
     let mut requires = Vec::new();
-    let mut offset = short(46);
+    let mut offset = short(libraries);
     for _ in 0..listed {
         let dep = string(offset)?;
         if !valid_id(dep) {
@@ -95,8 +102,8 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Package> {
         requires,
         minimum,
         // Manifest flags bit 2; an SDK before API 2.6 packed a library as category 5.
-        library: word(m, 12).unwrap() & 4 != 0 || short(48) == 5,
+        library: short(category) == 5 || (has_repository && word(m, 12).unwrap() & 4 != 0),
         target: w(12)?,
-        sdk: w(8)?,
+        sdk,
     })
 }

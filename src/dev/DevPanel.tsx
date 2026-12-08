@@ -12,7 +12,7 @@ const scenario = findScenario(new URLSearchParams(location.search).get("scenario
 export function initializePreview() {
   installDevelopmentBackend(createMockBackend(scenario, undefined, savePreviewDebugZip));
   if (scenario.screen === "checks") startDeviceChecks(mockDevice);
-  if (scenario.screen === "installation") {
+  if (scenario.screen === "installation" || scenario.screen === "success") {
     if (scenario.mode === "uninstall") startUninstall(mockPackage.digest, !!scenario.keepFiles);
     else startInstallation(mockFirmware, mockPackage.digest);
   }

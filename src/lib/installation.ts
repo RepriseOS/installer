@@ -61,6 +61,7 @@ interface InstallationState {
   outcome: Outcome | null;
   /** What an uninstall could not delete from the iPod. */
   leftovers: string[];
+  checkExtensions: boolean;
 }
 
 let state: InstallationState = {
@@ -82,6 +83,7 @@ let state: InstallationState = {
   cancelling: false,
   outcome: null,
   leftovers: [],
+  checkExtensions: false,
 };
 const listeners = new Set<() => void>();
 const publish = (next: InstallationState) => {
@@ -244,6 +246,7 @@ function startJob(
     cancelling: false,
     outcome: null,
     leftovers: [],
+    checkExtensions: false,
   });
   const jobId = ++nextJobId;
   let lastDetail = "";
@@ -267,6 +270,7 @@ function startJob(
       outcome: Outcome;
       operation: "install" | "update" | "uninstall";
       leftovers?: string[];
+      check_extensions?: boolean;
     }>(command, { ...args, onEvent: channel });
   };
   void run()
@@ -282,6 +286,7 @@ function startJob(
         complete: true,
         outcome: result.outcome,
         leftovers,
+        checkExtensions: result.check_extensions === true,
         finishedAt: Date.now(),
       });
     })

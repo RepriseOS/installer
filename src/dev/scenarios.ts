@@ -27,6 +27,7 @@ export interface Scenario {
     deviceStopped?: boolean;
     keptPercent?: number | null;
   };
+  checkExtensions?: boolean;
   debugExport?: "native" | "cancel" | "error";
   update?: "available" | "manual" | "current" | "check-error" | "download-error" | "installing";
   startUpdate?: boolean;
@@ -329,6 +330,13 @@ export const scenarios: Scenario[] = [
       detail:
         "RepriseOS readback verification failed. The bootloader was not installed. Return to DFU mode and try again.",
     },
+  },
+  {
+    id: "success-extension-updates",
+    group: "Installation",
+    label: "Success · extension updates needed",
+    screen: "success",
+    checkExtensions: true,
   },
   { id: "success", group: "Installation", label: "Success screen", screen: "success" },
   {

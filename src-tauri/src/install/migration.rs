@@ -16,6 +16,7 @@ fn target(bundle: &VerifiedBundle) -> Result<(u32, u32)> {
 pub(super) struct Migration<'a> {
     pub files: Vec<Upload<'a>>,
     pub record: bool,
+    pub check_extensions: bool,
     pub summary: Vec<String>,
 }
 
@@ -66,6 +67,7 @@ pub(super) fn plan<'a>(
         files: vec![],
         summary: vec![],
         record: false,
+        check_extensions: false,
     };
     let Some(component) = bundle.manifest().components.get("extensions") else {
         return Ok(migration);
@@ -100,12 +102,14 @@ pub(super) fn plan<'a>(
     }
     for old in &inventory.files {
         if old.id.is_empty() {
+            migration.check_extensions = true;
             migration
                 .summary
                 .push(format!("Preserving unrecognized file {}", old.path));
         } else if !allowed(old)
             && (inventory.migrated || !defaults.iter().any(|(_, _, p)| p.id == old.id))
         {
+            migration.check_extensions = true;
             migration.summary.push(format!(
                 "Preserving {} (incompatible with target firmware)",
                 old.path
@@ -157,6 +161,7 @@ mod tests {
         let fresh = plan(&bundle, Some(&inventory)).unwrap();
         assert_eq!(fresh.files.len(), 10);
         assert!(fresh.record);
+        assert!(!fresh.check_extensions);
         assert_eq!(fresh.files[0].name, "dsp");
         let (api, target) = super::target(&bundle).unwrap();
         let file = |path: &str, id: &str, sdk| DiskExtension {
@@ -192,6 +197,7 @@ mod tests {
         inventory.migrated = true;
         let repeat = plan(&bundle, Some(&inventory)).unwrap();
         assert!(!repeat.record);
+        assert!(repeat.check_extensions);
         assert!(repeat.files.is_empty());
     }
 }

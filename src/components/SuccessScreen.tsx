@@ -4,6 +4,7 @@ import { getInstallationState, subscribeToInstallation } from "../lib/installati
 import { Button } from "./ui/Button";
 import { InstallerScreen } from "./ui/InstallerScreen";
 import { SuccessSymbol } from "./ui/SuccessSymbol";
+import { WarningSymbol } from "./ui/WarningSymbol";
 
 interface ISuccessScreenProps {
   onDone: () => void;
@@ -17,7 +18,7 @@ const bootOptions = [
 
 const SuccessScreen: React.FC<ISuccessScreenProps> = ({ onDone }) => {
   const { headingRef } = useHeadingFocus();
-  const { outcome, keepFiles, leftovers } = React.useSyncExternalStore(
+  const { outcome, keepFiles, leftovers, checkExtensions } = React.useSyncExternalStore(
     subscribeToInstallation,
     getInstallationState,
   );
@@ -40,6 +41,43 @@ const SuccessScreen: React.FC<ISuccessScreenProps> = ({ onDone }) => {
               ? `${keepFiles ? "The RepriseOS files stay on your iPod and the" : leftovers.length ? "The" : "The RepriseOS files are removed and the"} bootloader uninstaller was sent. Your iPod puts Apple’s bootloader back on its own and restarts into Apple’s software. Once it restarts, disconnect USB.`
               : "Your iPod will restart. Once it restarts, disconnect USB."}
       </InstallerScreen.Description>
+      {checkExtensions && (
+        <aside
+          aria-labelledby="extension-updates-title"
+          className="mx-auto mt-5 flex max-w-125 items-start gap-3 rounded-xl border border-[#d8b568] bg-[#fff3ce] px-4 py-3 text-left"
+        >
+          <div className="mt-0.5 size-7 shrink-0">
+            <WarningSymbol />
+          </div>
+          <div>
+            <h2 id="extension-updates-title" className="text-[16px] font-bold text-ink">
+              Check for extension updates
+            </h2>
+            <p className="mt-1 text-[14px] leading-5 text-ink">
+              Reconnect your iPod, then open{" "}
+              <strong className="whitespace-nowrap">
+                Manage extensions{" "}
+                <svg
+                  aria-hidden="true"
+                  className="inline-block h-3 w-2 align-[-0.06em] text-body"
+                  viewBox="0 0 10 16"
+                  fill="none"
+                >
+                  <path
+                    d="m2 2 6 6-6 6"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>{" "}
+                <span className="sr-only">then </span>Updates
+              </strong>{" "}
+              and choose <strong>Update all</strong> if available.
+            </p>
+          </div>
+        </aside>
+      )}
       {leftovers.length > 0 && (
         <p className="mx-auto mt-5 max-w-125 text-[13px] leading-6 text-body">
           Some files could not be deleted and stay on the iPod: {leftovers.join("; ")}. They are

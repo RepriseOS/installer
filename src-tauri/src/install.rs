@@ -248,6 +248,7 @@ fn run(
         let (returned, storage) = transfer::inspect_storage(session, &helper, &bundle, &mut job)?;
         session = returned;
         let migration = migration::plan(&bundle, storage.extensions.as_ref())?;
+        job.check_extensions = migration.check_extensions;
         for decision in &migration.summary {
             job.emit(decision, None);
         }

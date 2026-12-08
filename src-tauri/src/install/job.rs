@@ -123,6 +123,7 @@ pub struct InstallResult {
     operation: Option<&'static str>,
     /// What an uninstall could not delete from the iPod.
     leftovers: Vec<&'static str>,
+    check_extensions: bool,
 }
 
 pub(super) struct Job<'a> {
@@ -138,6 +139,7 @@ pub(super) struct Job<'a> {
     bootloader_action: Option<BootloaderAction>,
     /// What an uninstall could not delete; reported with the result.
     pub(super) leftovers: Vec<&'static str>,
+    pub(super) check_extensions: bool,
     /// The iPod took over: it is receiving a bootloader image or a restart request.
     handed_off: bool,
     started: Instant,
@@ -185,6 +187,7 @@ impl<'a> Job<'a> {
             operation: (operation == "uninstall").then_some("uninstall"),
             bootloader_action: None,
             leftovers: Vec::new(),
+            check_extensions: false,
             handed_off: false,
             started: Instant::now(),
             weights,
@@ -542,7 +545,7 @@ impl<'a> Job<'a> {
                 // cannot be written must not turn the result into a failure.
                 let saved = save_json(
                     &self.directory.join("result.json"),
-                    &serde_json::json!({"state": outcome, "operation": self.operation, "bootloader_action": self.bootloader_action, "leftovers": self.leftovers}),
+                    &serde_json::json!({"state": outcome, "operation": self.operation, "bootloader_action": self.bootloader_action, "leftovers": self.leftovers, "check_extensions": self.check_extensions}),
                 );
                 if let Err(e) = saved.and_then(|()| Ok(self.journal.sync_all()?)) {
                     self.log(format!("Could not save the result: {e}"));
@@ -552,6 +555,7 @@ impl<'a> Job<'a> {
                     outcome,
                     operation: self.operation,
                     leftovers: self.leftovers,
+                    check_extensions: self.check_extensions,
                 })
             }
             Err(error) => {
