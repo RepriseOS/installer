@@ -1,4 +1,4 @@
-import { type Category, categoryLabels } from "../../lib/catalog";
+import { type Category, categoryLabels, categoryOf } from "../../lib/catalog";
 import { cn } from "../../lib/cn";
 import { type ExtensionsState, loadExtensions, operationRunning } from "../../lib/extensions";
 import { Button } from "../ui/Button";
@@ -38,7 +38,9 @@ export function ExtensionsToolbar({
   const loading = catalog.status === "loading" || catalog.status === "idle";
   const categories = [
     ...new Set(
-      catalog.entries.map((entry) => entry.category).filter((value) => value !== "library"),
+      catalog.entries
+        .map((entry) => categoryOf(entry.category))
+        .filter((value) => value !== "library"),
     ),
   ].sort();
   const tabs: { id: Tab; label: string; count?: number; badge?: boolean }[] = [

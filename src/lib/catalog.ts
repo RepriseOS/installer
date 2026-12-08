@@ -20,7 +20,7 @@ export interface CatalogRelease {
   commit: string;
   published_at: string;
 }
-export type Category = "effects" | "media" | "system" | "other" | "library";
+export type Category = "effects" | "media" | "codecs" | "system" | "other" | "library";
 
 export interface CatalogEntry {
   id: string;
@@ -63,10 +63,16 @@ export interface DeviceInfo {
 export const categoryLabels: Record<Category, string> = {
   effects: "Sound",
   media: "Media",
+  codecs: "Codecs",
   system: "System",
   other: "Other",
   library: "Library",
 };
+
+/** The category an entry lists under: a name this installer lacks is Other. */
+export function categoryOf(category: string): Category {
+  return Object.keys(categoryLabels).includes(category) ? (category as Category) : "other";
+}
 
 export const extensionFolder = "/Reprise/Extensions/";
 
@@ -214,7 +220,7 @@ export function searchCatalog(
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return catalog.filter((entry) => {
     if (entry.category === "library") return false;
-    if (category !== "all" && entry.category !== category) return false;
+    if (category !== "all" && categoryOf(entry.category) !== category) return false;
     const text = [
       entry.name,
       entry.description,

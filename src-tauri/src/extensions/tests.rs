@@ -58,7 +58,8 @@ fn packed_at(
         manifest[46..48].copy_from_slice(&(strings.len() as u16).to_le_bytes());
         strings.extend(dep.bytes().chain([0]));
     }
-    manifest[48] = if id == "dsp" { 5 } else { 1 };
+    manifest[48] = if id == "dsp" { 0 } else { 1 };
+    manifest[12] = if id == "dsp" { 4 } else { 0 };
     for (at, value) in [
         (0, 0x464d5652u32),
         (4, 5),
@@ -85,6 +86,34 @@ fn packed_at(
         sha256: format!("{:x}", Sha256::digest(&data)),
         data,
     }
+}
+
+/// Rewrites the manifest's flags and category and the body hash.
+fn relabel(mut data: Vec<u8>, flags: u32, category: u16) -> Vec<u8> {
+    data[28 + 12..28 + 16].copy_from_slice(&flags.to_le_bytes());
+    data[28 + 48..28 + 50].copy_from_slice(&category.to_le_bytes());
+    let hash = data[28..].iter().fold(2166136261u32, |h, b| {
+        (h ^ u32::from(*b)).wrapping_mul(16777619)
+    });
+    data[24..28].copy_from_slice(&hash.to_le_bytes());
+    data
+}
+
+#[test]
+fn a_library_has_the_flag_or_the_old_category() {
+    let data = request("dsp", "1.0.0", 74, None).data;
+    assert!(package::parse(&data).unwrap().library);
+    assert!(
+        package::parse(&relabel(data.clone(), 0, 5))
+            .unwrap()
+            .library
+    );
+    assert!(
+        !package::parse(&relabel(data.clone(), 0, 6))
+            .unwrap()
+            .library
+    );
+    assert!(!package::parse(&relabel(data, 0, 9)).unwrap().library);
 }
 
 #[test]
