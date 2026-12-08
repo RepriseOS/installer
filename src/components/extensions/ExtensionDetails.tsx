@@ -2,6 +2,7 @@ import type React from "react";
 import {
   type CatalogEntry,
   categoryLabels,
+  categoryOf,
   extensionFolder,
   formatSize,
   sourceUrl,
@@ -122,7 +123,7 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
         <aside className="min-w-0 flex-[1_1_240px]">
           <dl className="installer-well grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-lg p-4 text-[12px]">
             <dt className="text-body">Category</dt>
-            <dd>{categoryLabels[entry.category]}</dd>
+            <dd>{categoryLabels[categoryOf(entry.category)]}</dd>
             {entry.min_repriseos && (
               <>
                 <dt className="text-body">Works with</dt>

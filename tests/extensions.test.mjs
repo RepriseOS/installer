@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import {
+  categoryOf,
   checkCompatibility,
   compareVersions,
   downloadPackage,
@@ -363,6 +364,19 @@ test("search hides libraries and matches name, author and repo", () => {
   assert.equal(searchCatalog(catalog, { query: "revolaos" }).length, 4);
   assert.deepEqual(
     searchCatalog(catalog, { category: "system" }).map((item) => item.id),
+    ["night-shift"],
+  );
+});
+
+test("codecs has its own category and an unknown one lists as Other", () => {
+  assert.equal(categoryOf("codecs"), "codecs");
+  assert.equal(categoryOf("telescopes"), "other");
+  assert.equal(categoryOf("toString"), "other");
+  const catalog = parseCatalog(document, base).map((item) =>
+    item.id === "night-shift" ? { ...item, category: "telescopes" } : item,
+  );
+  assert.deepEqual(
+    searchCatalog(catalog, { category: "other" }).map((item) => item.id),
     ["night-shift"],
   );
 });

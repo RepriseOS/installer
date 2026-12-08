@@ -94,7 +94,8 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Package> {
         version: string(short(34))?.to_owned(),
         requires,
         minimum,
-        library: short(48) == 5,
+        // Manifest flags bit 2; an SDK before API 2.6 packed a library as category 5.
+        library: word(m, 12).unwrap() & 4 != 0 || short(48) == 5,
         target: w(12)?,
         sdk: w(8)?,
     })
