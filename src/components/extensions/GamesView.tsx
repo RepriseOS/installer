@@ -1,5 +1,5 @@
-import React from "react";
-import { compareVersions, formatSize } from "../../lib/catalog";
+import React, { useState } from "react";
+import { compareVersions, formatSize, isScreenCapture } from "../../lib/catalog";
 import { cn } from "../../lib/cn";
 import {
   changeGame,
@@ -79,22 +79,43 @@ const GamesView: React.FC<IGamesViewProps> = ({ manager, selected, onOpen }) => 
   );
 };
 
-const Screenshot: React.FC<{ entry: HomebrewEntry; className?: string }> = ({
+// The homebrew catalog lists URLs only, so the loaded size decides whether this is a screen capture.
+// With `panel`, a screen capture sits in a panel and any other image inline at full width.
+const Screenshot: React.FC<{ entry: HomebrewEntry; className?: string; panel?: boolean }> = ({
   entry,
   className,
-}) =>
-  entry.screenshots[0] ? (
+  panel,
+}) => {
+  const [screen, setScreen] = useState(true);
+  const image = entry.screenshots[0] ? (
     <img
       src={entry.screenshots[0]}
       alt={`${entry.name} gameplay`}
       width={320}
       height={240}
       loading="lazy"
-      className={`aspect-4/3 bg-black object-cover [image-rendering:pixelated] ${className ?? ""}`}
+      onLoad={(event) => {
+        const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
+        setScreen(isScreenCapture({ width, height }));
+      }}
+      className={cn(
+        screen
+          ? "aspect-4/3 bg-black object-cover [image-rendering:pixelated]"
+          : panel
+            ? "block h-auto w-full rounded-lg shadow-[0_2px_12px_#29241c33]"
+            : "aspect-4/3 bg-[#e9e6e1] object-contain",
+        (screen || !panel) && className,
+      )}
     />
   ) : (
-    <span className={`block aspect-4/3 bg-[#d9d6d0] ${className ?? ""}`} />
+    <span className={cn("block aspect-4/3 bg-[#d9d6d0]", className)} />
   );
+  return panel && screen ? (
+    <div className="rounded-2xl border border-[#d5d2cc] bg-white/45 px-5 py-6">{image}</div>
+  ) : (
+    image
+  );
+};
 
 const verbs = { install: "Installing", update: "Updating", remove: "Removing" } as const;
 
@@ -196,12 +217,12 @@ const GameDetails: React.FC<{ entry: HomebrewEntry; manager: ExtensionsState }> 
               </dl>
             </section>
           ) : null}
-          <div className="rounded-2xl border border-[#d5d2cc] bg-white/45 px-5 py-6">
-            <Screenshot
-              entry={entry}
-              className="mx-auto w-full max-w-160 rounded-md shadow-[0_2px_10px_#29241c33]"
-            />
-          </div>
+          <Screenshot
+            key={entry.id}
+            entry={entry}
+            panel
+            className="mx-auto w-full max-w-160 rounded-md shadow-[0_2px_10px_#29241c33]"
+          />
         </div>
         <aside className="min-w-0 flex-[1_1_240px]">
           <dl className="installer-well grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-lg p-4 text-[12px]">

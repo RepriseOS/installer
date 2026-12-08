@@ -14,6 +14,11 @@ export interface CatalogImage extends CatalogFile {
 export interface CatalogScreenshot extends CatalogImage {
   alt: string;
 }
+
+/** iPod Classic screen captures are 320x240 or an exact multiple of it. */
+export function isScreenCapture({ width, height }: { width: number; height: number }) {
+  return width > 0 && width % 320 === 0 && height * 4 === width * 3;
+}
 export interface CatalogRelease {
   tag: string;
   url: string;

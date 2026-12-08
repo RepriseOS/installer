@@ -5,6 +5,7 @@ import {
   categoryOf,
   extensionFolder,
   formatSize,
+  isScreenCapture,
   sourceUrl,
 } from "../../lib/catalog";
 import {
@@ -118,7 +119,23 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
         <div className="min-w-0 flex-[999_1_360px]">
           <p className="text-[15px] leading-[1.85] text-body">{entry.description}</p>
           <p className="mt-3 text-[13px] leading-[1.85] text-body">{entry.details}</p>
-          <ScreenshotCarousel key={entry.id} screenshots={entry.screenshots} />
+          {/* iPod screen captures go in the framed carousel; other images sit inline with the text. */}
+          {entry.screenshots
+            .filter((shot) => !isScreenCapture(shot))
+            .map((shot) => (
+              <img
+                key={shot.url}
+                className="mt-6 block h-auto w-full rounded-lg shadow-[0_2px_12px_#29241c33]"
+                src={shot.url}
+                alt={shot.alt}
+                width={shot.width}
+                height={shot.height}
+              />
+            ))}
+          <ScreenshotCarousel
+            key={entry.id}
+            screenshots={entry.screenshots.filter(isScreenCapture)}
+          />
         </div>
         <aside className="min-w-0 flex-[1_1_240px]">
           <dl className="installer-well grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-lg p-4 text-[12px]">
