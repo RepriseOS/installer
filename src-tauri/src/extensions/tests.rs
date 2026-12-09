@@ -525,6 +525,14 @@ fn layout_floor_refuses_packages_from_older_sdks() {
     assert_eq!(device.sdk_floor.as_deref(), Some("2.5"));
     assert!(!device.allows(&indicators));
     assert!(device.allows(&repository));
+    let text_ids = parse(&packed_at("sample", "2.0.4", 0x2000c, 0x2000c, None).data).unwrap();
+    assert!(!device.allows(&text_ids));
+    for api in [0x2000c, 0x2000d] {
+        let device = firmware::identify(&core("0.6.0", api), "iPod".into()).unwrap();
+        assert_eq!(device.sdk_floor.as_deref(), Some("2.12"));
+        assert!(!device.allows(&repository));
+        assert!(device.allows(&text_ids));
+    }
     let next_major = firmware::identify(&core("0.5.0", 0x30000), "iPod".into()).unwrap();
     assert_eq!(next_major.sdk_floor, None);
     let tmp = tempfile::tempdir().unwrap();
