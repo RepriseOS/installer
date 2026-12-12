@@ -188,16 +188,14 @@ fn upload_batch(
         .collect();
     job.stage(uploads[0].stage, &format!("Preparing {}", uploads[0].name))?;
     let log_job = std::cell::RefCell::new(&mut *job);
-    // Hashing runs over every file before the launch and keeps the current stage.
-    let mut current = 0;
     let uploaded = session.upload_files(
         helper,
         &mut files,
         |p| {
             let Upload { stage, name, .. } = &uploads[p.file];
             let mut job = log_job.borrow_mut();
-            if p.stage != "hash" && current != p.file {
-                current = p.file;
+            // Only prepare starts a new file. DFU return names the last file even on failure.
+            if p.stage == "prepare" && p.file != 0 {
                 job.stage(stage, &format!("Preparing {name}"))
                     .map_err(|e| reprise_device::Error::Invalid(e.to_string()))?;
             }
