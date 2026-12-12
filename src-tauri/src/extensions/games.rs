@@ -1,4 +1,4 @@
-use super::{mounts, package::valid_id, storage, Mount, EDIT};
+use super::{mounts, storage, Mount, EDIT};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,6 +43,13 @@ pub(crate) struct GameDownload {
     url: String,
     size: u64,
     sha256: String,
+}
+
+fn valid_game_id(id: &str) -> bool {
+    let mut bytes = id.bytes();
+    id.len() <= 32
+        && matches!(bytes.next(), Some(b'a'..=b'z' | b'0'..=b'9'))
+        && bytes.all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_'))
 }
 
 fn safe_path(name: &str) -> bool {
@@ -109,7 +116,7 @@ pub(super) fn inventory(root: &Path) -> Result<Vec<InstalledGame>> {
     if let Some(work) = storage::checked_folder(root, "Reprise/Data/GameManager/Previous", false)? {
         for entry in fs::read_dir(&work)? {
             let id = entry?.file_name();
-            if let Some(id) = id.to_str().filter(|id| valid_id(id)) {
+            if let Some(id) = id.to_str().filter(|id| valid_game_id(id)) {
                 recover(&games, &work, id)?;
             }
         }
@@ -118,7 +125,7 @@ pub(super) fn inventory(root: &Path) -> Result<Vec<InstalledGame>> {
     for entry in fs::read_dir(&games)? {
         let entry = entry?;
         let name = entry.file_name();
-        let Some(id) = name.to_str().filter(|s| valid_id(s)) else {
+        let Some(id) = name.to_str().filter(|s| valid_game_id(s)) else {
             continue;
         };
         if storage::directory(&entry.path()) {
@@ -222,7 +229,7 @@ fn preserve_extra_files(
 }
 
 fn replace(root: &Path, id: &str, package: Option<(&[u8], &str)>) -> Result<()> {
-    if !valid_id(id) {
+    if !valid_game_id(id) {
         return Err("Invalid game ID".into());
     }
     let games = storage::checked_folder(root, "Reprise/Games", true)?.unwrap();
@@ -285,7 +292,7 @@ fn require_homebrew(mount: &Mount) -> Result<()> {
 #[tauri::command]
 pub async fn install_game(token: String, game: GameDownload) -> super::Result<()> {
     tauri::async_runtime::spawn_blocking(move || -> Result<()> {
-        if !valid_id(&game.id)
+        if !valid_game_id(&game.id)
             || game.size == 0
             || game.size > MAX_ZIP
             || !game.url.starts_with("https://")
@@ -331,16 +338,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn game_ids_can_start_with_digits() {
+        for id in ["2048", "3d-game", "reprise-doom", "game_1"] {
+            assert!(valid_game_id(id), "{id:?}");
+        }
+        assert!(valid_game_id(&"1".repeat(32)));
+        assert!(!crate::extensions::package::valid_id("2048"));
+    }
+
+    #[test]
+    fn game_ids_reject_invalid_names_and_paths() {
+        for id in [
+            "", "-game", "_game", "Game", ".", "..", "../2048", "2/048", r"2\048", "2:048",
+        ] {
+            assert!(!valid_game_id(id), "{id:?}");
+        }
+        assert!(!valid_game_id(&"1".repeat(33)));
+    }
+
+    #[test]
     #[ignore = "requires REPRISE_GAME_RELEASES containing the released catalog and ZIPs"]
     fn published_games_install_update_recover_and_remove() {
         let releases = PathBuf::from(std::env::var_os("REPRISE_GAME_RELEASES").unwrap());
         let catalog: serde_json::Value =
             serde_json::from_slice(&fs::read(releases.join("catalog.json")).unwrap()).unwrap();
         let entries = catalog["entries"].as_array().unwrap();
-        assert_eq!(entries.len(), 3);
+        let games = entries.iter().filter(|entry| entry["kind"] == "game");
+        assert!(games.clone().any(|entry| entry["id"] == "2048"));
         let volume = tempfile::tempdir().unwrap();
         let root = volume.path();
-        for entry in entries {
+        for entry in games {
             let id = entry["id"].as_str().unwrap();
             let version = entry["version"].as_str().unwrap();
             let bytes = fs::read(releases.join(format!("{id}.zip"))).unwrap();
