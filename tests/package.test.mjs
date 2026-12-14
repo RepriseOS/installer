@@ -6,16 +6,21 @@ import { preparePackage } from "../src/lib/package.ts";
 globalThis.window = { crypto: globalThis.crypto };
 globalThis.isTauri = true;
 
-test("package preparation binds automatic and local choices to the selected IPSW", async () => {
-  for (const localPackage of [null, { digest: "local-hash" }]) {
-    mockIPC((command, args) => {
-      assert.equal(command, "prepare_package");
-      assert.deepEqual(args, {
-        firmwareSha256: "ipsw-hash",
-        localDigest: localPackage?.digest ?? null,
+for (const firmwareSha256 of ["ipsw-hash", null]) {
+  const mode = firmwareSha256 ? "install" : "uninstall";
+  test(`${mode} prepares automatic and local packages with the expected firmware choice`, async () => {
+    for (const localPackage of [null, { digest: "local-hash" }]) {
+      mockIPC((command, args) => {
+        assert.equal(command, "prepare_package");
+        assert.deepEqual(args, {
+          firmwareSha256,
+          localDigest: localPackage?.digest ?? null,
+        });
+        return { digest: "ready-hash" };
       });
-      return { digest: "ready-hash" };
-    });
-    assert.deepEqual(await preparePackage("ipsw-hash", localPackage), { digest: "ready-hash" });
-  }
-});
+      assert.deepEqual(await preparePackage(firmwareSha256, localPackage), {
+        digest: "ready-hash",
+      });
+    }
+  });
+}

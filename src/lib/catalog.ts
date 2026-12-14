@@ -7,7 +7,7 @@ export interface CatalogFile {
   sha256: string;
   size: number;
 }
-export interface CatalogImage extends CatalogFile {
+interface CatalogImage extends CatalogFile {
   width: number;
   height: number;
 }
@@ -19,7 +19,7 @@ export interface CatalogScreenshot extends CatalogImage {
 export function isScreenCapture({ width, height }: { width: number; height: number }) {
   return width > 0 && width % 320 === 0 && height * 4 === width * 3;
 }
-export interface CatalogRelease {
+interface CatalogRelease {
   tag: string;
   url: string;
   commit: string;
@@ -58,6 +58,7 @@ export interface CatalogEntry {
 
 export interface DeviceInfo {
   model: string;
+  modelNumber?: string | null;
   repriseos: string;
   api: string | null;
   firmwareId: string | null;
@@ -252,7 +253,7 @@ export function searchCatalog(
   });
 }
 
-export async function sha256Hex(data: ArrayBuffer) {
+async function sha256Hex(data: ArrayBuffer) {
   const digest = await crypto.subtle.digest("SHA-256", data);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }

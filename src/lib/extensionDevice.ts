@@ -1,7 +1,7 @@
 import { backendAvailable, invoke } from "./backend.ts";
 import type { DeviceInfo } from "./catalog.ts";
 
-export type ExtensionFolder = "/Reprise/Extensions/" | "/Revola/Extensions/";
+type ExtensionFolder = "/Reprise/Extensions/" | "/Revola/Extensions/";
 
 export interface InstalledExtension {
   id: string;
@@ -18,7 +18,8 @@ export interface InstalledExtension {
   sha256?: string;
 }
 
-export interface DeviceSnapshot {
+interface DeviceSnapshot {
+  apps?: { id: string; version: string }[];
   games?: { id: string; version: string }[];
   unrecognized?: string[];
   device: DeviceInfo;

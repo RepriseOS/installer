@@ -32,7 +32,14 @@ export interface Scenario {
   update?: "available" | "manual" | "current" | "check-error" | "download-error" | "installing";
   startUpdate?: boolean;
   /** A mounted iPod with these extension copies in /Reprise/Extensions/. */
-  extensions?: { api: string; sdkFloor?: string; installed: InstalledCopy[] };
+  extensions?: {
+    modelNumber?: string;
+    api: string;
+    sdkFloor?: string;
+    installed: InstalledCopy[];
+    apps?: { id: string; version: string }[];
+    games?: { id: string; version: string }[];
+  };
 }
 
 export interface InstalledCopy {
@@ -58,7 +65,7 @@ export const scenarios: Scenario[] = [
     label: "Successful setup",
     screen: "main",
     usbSetup: "required",
-    hint: "Includes one-time Linux USB setup before DFU. All device operations and authentication are simulated.",
+    hint: "Includes one-time Linux USB setup before DFU.",
   },
   {
     id: "unsupported-model",
@@ -73,11 +80,17 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    id: "risk-confirmation",
+    group: "Setup",
+    label: "Before you install",
+    screen: "disclaimer",
+  },
+  {
     id: "unknown-hardware",
     group: "Compatibility",
     label: "Unknown hardware: experimental install",
     screen: "checks",
-    hint: "Install anyway reruns simulated checks, then continues installation. No device operations.",
+    hint: "Install anyway reruns checks, then continues installation.",
     issue: { kind: "unknown_hardware", model: "MB147", hardware_version: 0x02130000 },
     checkFailure: {
       id: "model",
@@ -457,6 +470,19 @@ export const scenarios: Scenario[] = [
         { ...dsp, api: "1.74", sdk: "1.81" },
         { ...crossfeed, version: "0.1.0", api: "1.81", sdk: "1.81" },
       ],
+    },
+  },
+  {
+    id: "extensions-marketplace",
+    group: "Extensions",
+    label: "Apps, games and extensions",
+    screen: "extensions",
+    extensions: {
+      modelNumber: "MC297",
+      api: "2.21",
+      sdkFloor: "2.12",
+      installed: [{ id: "homebrew", name: "Homebrew", version: "0.1.0", api: "2.12", sdk: "2.21" }],
+      apps: [{ id: "dice", version: "0.1.0" }],
     },
   },
 ];

@@ -93,6 +93,30 @@ const publish = (next: InstallationState) => {
   for (const listener of listeners) listener();
 };
 export const getInstallationState = () => state;
+
+export function completionMessage({
+  outcome,
+  keepFiles,
+  leftovers,
+}: Pick<InstallationState, "outcome" | "keepFiles" | "leftovers">) {
+  switch (outcome) {
+    case "files_updated":
+      return "Update complete. Your iPod will restart. Once it restarts, disconnect USB.";
+    case "files_removed": {
+      const removed = leftovers.length ? "" : "RepriseOS is removed. ";
+      return `${removed}Your iPod will restart into Apple’s software. Once it restarts, disconnect USB.`;
+    }
+    case "uninstaller_sent": {
+      let prefix = "The";
+      if (keepFiles) prefix = "The RepriseOS files stay on your iPod and the";
+      else if (!leftovers.length) prefix = "The RepriseOS files are removed and the";
+      return `${prefix} bootloader uninstaller was sent. Your iPod puts Apple’s bootloader back on its own and restarts into Apple’s software. Once it restarts, disconnect USB.`;
+    }
+    default:
+      return "Your iPod will restart. Once it restarts, disconnect USB.";
+  }
+}
+
 export function subscribeToInstallation(listener: () => void) {
   listeners.add(listener);
   return () => {
@@ -280,8 +304,9 @@ function startJob(
   void run()
     .then((result) => {
       const leftovers = result.leftovers ?? [];
+      const location = result.backup_path ? ` Backups and logs: ${result.backup_path}` : "";
       appendSessionLog(
-        `${result.operation.toUpperCase()} ${completions[result.outcome]} Backups and logs: ${result.backup_path}`,
+        `${result.operation.toUpperCase()} ${completions[result.outcome]}${location}`,
       );
       if (leftovers.length) appendSessionLog(`Left on the iPod: ${leftovers.join(", ")}`);
       publish({

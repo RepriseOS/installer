@@ -49,6 +49,7 @@ pub(crate) fn sdk_floor(api: u32) -> Option<u32> {
 #[serde(rename_all = "camelCase")]
 pub struct DeviceInfo {
     model: String,
+    model_number: Option<String>,
     #[serde(skip)]
     uses_reprise_data: bool,
     #[serde(skip)]
@@ -119,6 +120,7 @@ pub struct Snapshot {
     device: DeviceInfo,
     installed: Vec<Installed>,
     games: Vec<games::InstalledGame>,
+    apps: Vec<games::InstalledGame>,
     unrecognized: Vec<String>,
 }
 

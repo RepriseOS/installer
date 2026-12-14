@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Install or Update</title>
+  <defs>
+    <linearGradient id="housing" x2="0" y2="1">
+      <stop offset="0" stop-color="#c4cbd3"/>
+      <stop offset="0.25" stop-color="#fdfdfe"/>
+      <stop offset="0.64" stop-color="#e7eaef"/>
+      <stop offset="0.7" stop-color="#a1a7b0"/>
+      <stop offset="1" stop-color="#828b99"/>
+    </linearGradient>
+    <linearGradient id="plate" x2="0" y2="1">
+      <stop offset="0" stop-color="#e0e5eb"/>
+      <stop offset="0.5" stop-color="#f9fbfe"/>
+      <stop offset="1" stop-color="#c8cfd8"/>
+    </linearGradient>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop offset="0" stop-color="#626c7c"/>
+      <stop offset="1" stop-color="#323b4a"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="0" y2="1">
+      <stop offset="0" stop-color="#62c1ff"/>
+      <stop offset="0.5" stop-color="#3197fb"/>
+      <stop offset="1" stop-color="#1253cc"/>
+    </linearGradient>
+  </defs>
+  <path d="M25 51H103Q110 51 112 58L121 88Q122 91 122 95V104Q122 115 111 115H17Q6 115 6 104V95Q6 91 7 88L16 58Q18 51 25 51Z" fill="url(#housing)" stroke="#828b99" stroke-width="1.5"/>
+  <path d="M25 53H103Q108 53 110 59L119 89Q116 86 110 86H18Q12 86 9 89L18 59Q20 53 25 53Z" fill="url(#plate)"/>
+  <rect x="8" y="87" width="112" height="25" rx="8" fill="#edf1f6"/>
+  <rect x="9" y="89" width="110" height="22" rx="7" fill="url(#face)"/>
+  <rect x="18" y="99" width="41" height="4" rx="2" fill="#788394"/>
+  <rect x="18" y="98" width="41" height="4" rx="2" fill="#111a24"/>
+  <circle cx="105" cy="100" r="4.3" fill="#293340"/>
+  <circle cx="105" cy="100" r="3.1" fill="#acfa83"/>
+  <path d="M30 54H98L67 84Q64 87 61 84Z" fill="#22364c" opacity=".16"/>
+  <path d="M49 12Q49 9 52 9H76Q79 9 79 12V43H99Q103 43 100 47L67 80Q64 83 61 80L28 47Q25 43 29 43H49Z" fill="url(#blue)" stroke="#1665cf" stroke-width="1.8" stroke-linejoin="round"/>
+</svg>

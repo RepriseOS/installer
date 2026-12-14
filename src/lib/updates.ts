@@ -1,7 +1,7 @@
 import { backendAvailable, createChannel, invoke } from "./backend.ts";
 import { errorDetail } from "./errors.ts";
 
-export interface UpdateInfo {
+interface UpdateInfo {
   current_version: string;
   version: string | null;
   mode: "automatic" | "manual" | "disabled";

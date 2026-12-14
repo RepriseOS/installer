@@ -4,6 +4,7 @@ import { setImmediate } from "node:timers/promises";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import {
   cancelInstallation,
+  completionMessage,
   failureMessage,
   getInstallationState,
   installationLabel,
@@ -15,6 +16,20 @@ import { getSessionLog } from "../src/lib/sessionLog.ts";
 globalThis.window = { crypto: globalThis.crypto };
 globalThis.isTauri = true;
 const firmware = { filename: "firmware.ipsw", version: "2.0.5", sha256: "firmware-hash" };
+
+test("uninstall summaries distinguish kept files, full removal and leftovers", () => {
+  const summary = (outcome, keepFiles = false, leftovers = []) =>
+    completionMessage({ outcome, keepFiles, leftovers });
+
+  assert.match(summary("uninstaller_sent", true), /files stay on your iPod/);
+  assert.match(summary("uninstaller_sent"), /files are removed/);
+  assert.match(summary("files_removed"), /RepriseOS is removed/);
+  for (const outcome of ["uninstaller_sent", "files_removed"]) {
+    const message = summary(outcome, false, ["/Reprise"]);
+    assert.doesNotMatch(message, /removed/);
+    assert.match(message, /Apple’s/);
+  }
+});
 
 test("starts once, forwards selected hashes, and waits for backend completion", async () => {
   let finish;

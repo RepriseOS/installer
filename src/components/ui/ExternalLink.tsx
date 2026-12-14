@@ -15,7 +15,7 @@ const ExternalLink: React.FC<IExternalLinkProps> = ({ href, className, ...props 
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
-        "rounded-sm underline decoration-[#b9b5ae] underline-offset-4 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus/50",
+        "rounded-sm underline decoration-current/50 underline-offset-4 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus/50",
         className,
       )}
       onClick={(event) => {

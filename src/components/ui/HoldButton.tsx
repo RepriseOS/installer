@@ -69,7 +69,7 @@ const HoldButton: React.FC<IHoldButtonProps> = ({ onComplete, duration = 3, desc
   return (
     <Button.Root
       intent="danger"
-      className="w-52"
+      className="w-36 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:underline focus-visible:underline-offset-2"
       aria-labelledby={labelId}
       aria-describedby={describedBy}
       data-holding={holding || undefined}
@@ -81,7 +81,6 @@ const HoldButton: React.FC<IHoldButtonProps> = ({ onComplete, duration = 3, desc
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary) return;
         event.preventDefault();
-        event.currentTarget.focus();
         event.currentTarget.setPointerCapture(event.pointerId);
         start("pointer");
       }}
@@ -119,7 +118,7 @@ const HoldButton: React.FC<IHoldButtonProps> = ({ onComplete, duration = 3, desc
       }}
     >
       <motion.span
-        className="pointer-events-none absolute inset-0 z-10 origin-left bg-[#601815]/35"
+        className="pointer-events-none absolute inset-0 z-10 origin-left bg-black/25"
         style={{ scaleX: progress }}
         aria-hidden="true"
       />

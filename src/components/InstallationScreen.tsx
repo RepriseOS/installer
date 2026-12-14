@@ -1,7 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import React from "react";
 import { useAutoRetry } from "../hooks/useAutoRetry";
-import { useHeadingFocus } from "../hooks/useHeadingFocus";
 import { errorDetail } from "../lib/errors";
 import {
   cancelInstallation,
@@ -60,16 +59,21 @@ const InstallationScreen: React.FC<IInstallationScreenProps> = ({
     return () => window.clearInterval(timer);
   }, [state.running]);
   const elapsed = Math.max(0, (state.finishedAt ?? now) - state.startedAt);
+  const label = installationLabel(state.event);
   const snapshot = {
-    id: `${state.event.stage}:${installationLabel(state.event)}`,
-    label: installationLabel(state.event),
+    id: `${state.event.stage}:${label}`,
+    label,
     complete: state.complete,
     percentage: state.complete ? 100 : Math.min(100, Math.floor(state.event.progress * 100)),
   };
   const uninstall = state.operation === "uninstall";
   const failure = state.failure && failureMessage(state.failure, { uninstall });
-  const { headingRef } = useHeadingFocus();
   const reducedMotion = useReducedMotion();
+
+  let title = "Installing RepriseOS";
+  if (state.failure) title = uninstall ? "Uninstall stopped" : "Installation stopped";
+  else if (uninstall)
+    title = state.keepFiles ? "Restoring Apple’s bootloader" : "Removing RepriseOS";
 
   React.useEffect(() => {
     if (state.complete) onComplete();
@@ -77,25 +81,15 @@ const InstallationScreen: React.FC<IInstallationScreenProps> = ({
 
   return (
     <InstallerScreen.Root aria-labelledby="installation-title">
-      <InstallerScreen.Title id="installation-title" ref={headingRef} tabIndex={-1}>
-        {uninstall
-          ? state.failure
-            ? "Uninstall stopped."
-            : state.keepFiles
-              ? "Restoring Apple’s bootloader."
-              : "Removing RepriseOS."
-          : state.failure
-            ? "Installation stopped."
-            : "Installing RepriseOS."}
-      </InstallerScreen.Title>
+      {state.failure ? (
+        <InstallerScreen.Symbol kind="warning" />
+      ) : (
+        <InstallerScreen.Icon uninstall={uninstall} />
+      )}
+      <InstallerScreen.Title id="installation-title">{title}</InstallerScreen.Title>
       {!state.failure && (
-        <div className="mx-auto mt-6 max-w-112">
-          <InstallationProgress
-            label={snapshot.label}
-            value={snapshot.percentage}
-            complete={snapshot.complete}
-          />
-          <div className="mt-3 flex min-h-6 items-center justify-center gap-3 text-[13px] text-body">
+        <div className="mx-auto mt-5 max-w-96">
+          <div className="mb-2 flex min-h-6 items-center justify-between gap-3 text-sm text-body">
             <div aria-live="polite" aria-atomic="true">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span
@@ -115,6 +109,11 @@ const InstallationScreen: React.FC<IInstallationScreenProps> = ({
               {snapshot.percentage}%
             </span>
           </div>
+          <InstallationProgress
+            label={snapshot.label}
+            value={snapshot.percentage}
+            complete={snapshot.complete}
+          />
           <p className="mt-2 text-[12px] tabular-nums text-muted">
             Elapsed time{" "}
             <span className="mx-1" aria-hidden="true">
@@ -132,7 +131,7 @@ const InstallationScreen: React.FC<IInstallationScreenProps> = ({
         </p>
       )}
       {failure && (
-        <div className="mx-auto mt-6 max-w-112 text-[13px] leading-6">
+        <div className="mx-auto mt-5 max-w-116 border-y border-line py-4 text-[13px] leading-6">
           <p role="alert" className="break-words text-body">
             {failure.cause}
           </p>
@@ -177,7 +176,11 @@ const InstallationScreen: React.FC<IInstallationScreenProps> = ({
             <Button.Root disabled={savingDebug || retry.checking} onClick={onBack}>
               <Button.Label>Back to start</Button.Label>
             </Button.Root>
-            <Button.Root disabled={savingDebug || retry.checking} onClick={saveDebug}>
+            <Button.Root
+              intent="primary"
+              disabled={savingDebug || retry.checking}
+              onClick={saveDebug}
+            >
               <Button.Label>{savingDebug ? "Saving…" : "Save debug ZIP"}</Button.Label>
             </Button.Root>
           </>

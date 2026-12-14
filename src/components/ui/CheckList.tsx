@@ -7,12 +7,12 @@ import { Spinner } from "./Spinner";
 type CheckStatus = "pending" | "checking" | "passed" | "failed" | "skipped";
 
 const checkItemVariants = cva(
-  "group flex min-h-9 items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors duration-200",
+  "group flex min-h-9 items-center gap-3 px-2 py-2.5 text-left transition-colors duration-200",
   {
     variants: {
       status: {
         pending: "text-muted",
-        checking: "bg-black/[0.025] text-ink",
+        checking: "bg-ink/5 text-ink",
         passed: "text-ink",
         failed: "text-error",
         skipped: "text-muted",
@@ -50,12 +50,12 @@ export const CheckStatusIndicator: React.FC<ICheckStatusIndicatorProps> = ({ sta
               />
             </svg>
           ) : status === "pending" ? (
-            <span className="size-3 rounded-full border border-black/15" />
+            <span className="size-3 rounded-full border border-line" />
           ) : status === "checking" ? (
             <Spinner />
           ) : (
             <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <circle cx="10" cy="10" r="9" fill="#609064" />
+              <circle cx="10" cy="10" r="9" className="fill-positive" />
               <path
                 d="m5.8 10 2.7 2.8 5.7-5.7"
                 stroke="white"
@@ -75,7 +75,7 @@ interface ICheckListRootProps extends React.ComponentProps<"ul"> {}
 
 const CheckListRoot: React.FC<ICheckListRootProps> = ({ className, ...props }) => {
   return (
-    <ul className={cn("mx-auto space-y-1 installer-panel p-4 sm:p-5", className)} {...props} />
+    <ul className={cn("mx-auto divide-y divide-line border-y border-line", className)} {...props} />
   );
 };
 

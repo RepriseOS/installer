@@ -12,6 +12,30 @@ const MAX_ZIP: u64 = 128 << 20;
 const MAX_EXPANDED: u64 = 256 << 20;
 const MANIFEST: &str = "Manifest.plist";
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Kind {
+    Game,
+    App,
+}
+
+impl Kind {
+    fn folder(self) -> &'static str {
+        match self {
+            Self::Game => "Reprise/Games",
+            Self::App => "Reprise/Apps",
+        }
+    }
+
+    // IDs can overlap across the two libraries, including during recovery.
+    fn previous(self) -> &'static str {
+        match self {
+            Self::Game => "Reprise/Data/GameManager/Previous",
+            Self::App => "Reprise/Data/AppManager/Previous",
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct GameFile {
     #[serde(rename = "Path")]
@@ -70,14 +94,14 @@ fn safe_path(name: &str) -> bool {
 fn read_manifest(path: &Path, id: &str) -> Result<Manifest> {
     let file = storage::regular(&path.join(MANIFEST))?;
     if file.metadata()?.len() > 1024 * 1024 {
-        return Err("Game manifest is too large".into());
+        return Err("Package manifest is too large".into());
     }
     let manifest: Manifest = plist::from_reader(file)?;
     if manifest.id != id
         || manifest.version.is_empty()
         || manifest.files.iter().any(|f| !safe_path(&f.path))
     {
-        return Err("Game manifest identity or file list is invalid".into());
+        return Err("Package manifest identity or file list is invalid".into());
     }
     Ok(manifest)
 }
@@ -95,11 +119,11 @@ fn recover(games: &Path, work: &Path, id: &str) -> Result<()> {
     let old = work.join(id);
     if exists(&old)? {
         if !storage::directory(&old) {
-            return Err("Invalid game recovery folder".into());
+            return Err("Invalid package recovery folder".into());
         }
         if exists(&games.join(id))? {
             if !storage::directory(&games.join(id)) {
-                return Err("Invalid game folder".into());
+                return Err("Invalid package folder".into());
             }
             fs::remove_dir_all(old)?;
         } else {
@@ -109,11 +133,11 @@ fn recover(games: &Path, work: &Path, id: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn inventory(root: &Path) -> Result<Vec<InstalledGame>> {
-    let Some(games) = storage::checked_folder(root, "Reprise/Games", false)? else {
+pub(super) fn inventory(root: &Path, kind: Kind) -> Result<Vec<InstalledGame>> {
+    let Some(games) = storage::checked_folder(root, kind.folder(), false)? else {
         return Ok(vec![]);
     };
-    if let Some(work) = storage::checked_folder(root, "Reprise/Data/GameManager/Previous", false)? {
+    if let Some(work) = storage::checked_folder(root, kind.previous(), false)? {
         for entry in fs::read_dir(&work)? {
             let id = entry?.file_name();
             if let Some(id) = id.to_str().filter(|id| valid_game_id(id)) {
@@ -140,20 +164,20 @@ pub(super) fn inventory(root: &Path) -> Result<Vec<InstalledGame>> {
     Ok(installed)
 }
 
-fn extract(bytes: &[u8], id: &str, version: &str, dest: &Path) -> Result<()> {
+fn extract(bytes: &[u8], kind: Kind, id: &str, version: &str, dest: &Path) -> Result<()> {
     let mut zip = ZipArchive::new(Cursor::new(bytes))?;
-    let prefix = format!("Reprise/Games/{id}/");
+    let prefix = format!("{}/{id}/", kind.folder());
     let mut files = BTreeMap::new();
     let mut expanded = 0u64;
     if zip.len() > 4096 {
-        return Err("Game ZIP contains too many entries".into());
+        return Err("Package ZIP contains too many entries".into());
     }
     for i in 0..zip.len() {
         let mut item = zip.by_index(i)?;
         let name = item
             .name()
             .strip_prefix(&prefix)
-            .ok_or("Unexpected game ZIP path")?
+            .ok_or("Unexpected package ZIP path")?
             .to_owned();
         if item.is_dir() {
             if !name.is_empty() && !safe_path(name.trim_end_matches('/')) {
@@ -163,7 +187,7 @@ fn extract(bytes: &[u8], id: &str, version: &str, dest: &Path) -> Result<()> {
         }
         expanded = expanded
             .checked_add(item.size())
-            .ok_or("Game ZIP is too large")?;
+            .ok_or("Package ZIP is too large")?;
         if expanded > MAX_EXPANDED
             || !safe_path(&name)
             || !item.is_file()
@@ -172,14 +196,14 @@ fn extract(bytes: &[u8], id: &str, version: &str, dest: &Path) -> Result<()> {
                 .insert(name.to_ascii_lowercase(), item.size())
                 .is_some()
         {
-            return Err("Invalid game ZIP entry".into());
+            return Err("Invalid package ZIP entry".into());
         }
         let target = dest.join(&name);
         fs::create_dir_all(target.parent().unwrap())?;
         let mut out = fs::File::create_new(target)?;
         let size = item.size();
         if io::copy(&mut (&mut item).take(size + 1), &mut out)? != size {
-            return Err("Game ZIP size mismatch".into());
+            return Err("Package ZIP size mismatch".into());
         }
         out.sync_all()?;
     }
@@ -193,7 +217,7 @@ fn extract(bytes: &[u8], id: &str, version: &str, dest: &Path) -> Result<()> {
             .any(|f| files.remove(&f.path.to_ascii_lowercase()) != Some(f.size))
         || !files.is_empty()
     {
-        return Err("Game ZIP contents differ from the manifest".into());
+        return Err("Package ZIP contents differ from the manifest".into());
     }
     Ok(())
 }
@@ -209,16 +233,18 @@ fn preserve_extra_files(
         let path = sub.join(entry.file_name());
         let meta = fs::symlink_metadata(entry.path())?;
         if storage::link(&meta) {
-            return Err("Game folder contains a link".into());
+            return Err("Package folder contains a link".into());
         }
         if meta.is_dir() {
             preserve_extra_files(from, stage, &path, managed)?;
         } else if !managed.contains(&path) {
             let to = stage.join(&path);
             if exists(&to)? || !meta.is_file() {
-                return Err(
-                    format!("User file conflicts with game package: {}", path.display()).into(),
-                );
+                return Err(format!(
+                    "User file conflicts with homebrew package: {}",
+                    path.display()
+                )
+                .into());
             }
             fs::create_dir_all(to.parent().unwrap())?;
             fs::copy(entry.path(), &to)?;
@@ -228,12 +254,12 @@ fn preserve_extra_files(
     Ok(())
 }
 
-fn replace(root: &Path, id: &str, package: Option<(&[u8], &str)>) -> Result<()> {
+fn replace(root: &Path, kind: Kind, id: &str, package: Option<(&[u8], &str)>) -> Result<()> {
     if !valid_game_id(id) {
-        return Err("Invalid game ID".into());
+        return Err("Invalid package ID".into());
     }
-    let games = storage::checked_folder(root, "Reprise/Games", true)?.unwrap();
-    let work = storage::checked_folder(root, "Reprise/Data/GameManager/Previous", true)?.unwrap();
+    let games = storage::checked_folder(root, kind.folder(), true)?.unwrap();
+    let work = storage::checked_folder(root, kind.previous(), true)?.unwrap();
     recover(&games, &work, id)?;
     let dest = games.join(id);
     if package.is_none() && !exists(&dest.join(MANIFEST))? {
@@ -242,12 +268,12 @@ fn replace(root: &Path, id: &str, package: Option<(&[u8], &str)>) -> Result<()> 
     let backup = work.join(id);
     let stage = tempfile::tempdir_in(work.parent().unwrap())?;
     if let Some((bytes, version)) = package {
-        extract(bytes, id, version, stage.path())?;
+        extract(bytes, kind, id, version, stage.path())?;
     }
     let old = exists(&dest)?;
     if old {
         if !storage::directory(&dest) {
-            return Err("Unsafe game folder".into());
+            return Err("Unsafe package folder".into());
         }
         let mut managed = BTreeSet::new();
         if exists(&dest.join(MANIFEST))? {
@@ -290,14 +316,14 @@ fn require_homebrew(mount: &Mount) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn install_game(token: String, game: GameDownload) -> super::Result<()> {
+pub async fn install_game(token: String, kind: Kind, game: GameDownload) -> super::Result<()> {
     tauri::async_runtime::spawn_blocking(move || -> Result<()> {
         if !valid_game_id(&game.id)
             || game.size == 0
             || game.size > MAX_ZIP
             || !game.url.starts_with("https://")
         {
-            return Err("Invalid game download".into());
+            return Err("Invalid package download".into());
         }
         let mut bytes = Vec::new();
         reqwest::blocking::Client::builder()
@@ -310,12 +336,12 @@ pub async fn install_game(token: String, game: GameDownload) -> super::Result<()
             .read_to_end(&mut bytes)?;
         if bytes.len() as u64 != game.size || format!("{:x}", Sha256::digest(&bytes)) != game.sha256
         {
-            return Err("The game download does not match the catalog".into());
+            return Err("The package download does not match the catalog".into());
         }
         let _guard = EDIT.lock().map_err(|_| "Device is busy")?;
         let mount = mounts::selected(&token)?;
         require_homebrew(&mount)?;
-        replace(&mount.root, &game.id, Some((&bytes, &game.version)))
+        replace(&mount.root, kind, &game.id, Some((&bytes, &game.version)))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -323,10 +349,10 @@ pub async fn install_game(token: String, game: GameDownload) -> super::Result<()
 }
 
 #[tauri::command]
-pub async fn remove_game(token: String, id: String) -> super::Result<()> {
+pub async fn remove_game(token: String, kind: Kind, id: String) -> super::Result<()> {
     tauri::async_runtime::spawn_blocking(move || -> Result<()> {
         let _guard = EDIT.lock().map_err(|_| "Device is busy")?;
-        replace(&mounts::selected(&token)?.root, &id, None)
+        replace(&mounts::selected(&token)?.root, kind, &id, None)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -357,6 +383,56 @@ mod tests {
     }
 
     #[test]
+    fn apps_and_games_with_the_same_id_are_independent() {
+        use std::io::Write;
+        use zip::{write::SimpleFileOptions, ZipWriter};
+
+        let volume = tempfile::tempdir().unwrap();
+        let root = volume.path();
+        for kind in [Kind::App, Kind::Game] {
+            let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+            let prefix = format!("{}/sample", kind.folder());
+            let opts = SimpleFileOptions::default();
+            archive
+                .start_file(format!("{prefix}/Manifest.plist"), opts)
+                .unwrap();
+            archive
+                .write_all(
+                    br#"<plist version="1.0"><dict>
+                <key>GUID</key><string>sample</string>
+                <key>Version</key><string>1.0</string>
+                <key>Files</key><array><dict>
+                    <key>Path</key><string>Program.bin</string><key>Size</key><integer>3</integer>
+                </dict></array></dict></plist>"#,
+                )
+                .unwrap();
+            archive
+                .start_file(format!("{prefix}/Program.bin"), opts)
+                .unwrap();
+            archive.write_all(b"abc").unwrap();
+            let bytes = archive.finish().unwrap().into_inner();
+            let package = Some((bytes.as_slice(), "1.0"));
+            if matches!(kind, Kind::App) {
+                assert!(replace(root, Kind::Game, "sample", package).is_err());
+            }
+            replace(root, kind, "sample", package).unwrap();
+            let extra = root.join(&prefix).join("user.txt");
+            fs::write(&extra, b"keep").unwrap();
+            fs::rename(root.join(prefix), root.join(kind.previous()).join("sample")).unwrap();
+            assert_eq!(inventory(root, kind).unwrap()[0].id, "sample");
+            replace(root, kind, "sample", package).unwrap();
+            assert_eq!(fs::read(extra).unwrap(), b"keep");
+        }
+        replace(root, Kind::App, "sample", None).unwrap();
+        assert!(inventory(root, Kind::App).unwrap().is_empty());
+        assert_eq!(inventory(root, Kind::Game).unwrap()[0].id, "sample");
+        assert_eq!(
+            fs::read(root.join("Reprise/Apps/sample/user.txt")).unwrap(),
+            b"keep"
+        );
+    }
+
+    #[test]
     #[ignore = "requires REPRISE_GAME_RELEASES containing the released catalog and ZIPs"]
     fn published_games_install_update_recover_and_remove() {
         let releases = PathBuf::from(std::env::var_os("REPRISE_GAME_RELEASES").unwrap());
@@ -379,18 +455,18 @@ mod tests {
                 format!("{:x}", Sha256::digest(&bytes)),
                 entry["package"]["sha256"]
             );
-            replace(root, id, Some((&bytes, version))).unwrap();
+            replace(root, Kind::Game, id, Some((&bytes, version))).unwrap();
             let game = root.join("Reprise/Games").join(id);
             let extra = game.join("user.wad");
             fs::write(&extra, b"user").unwrap();
             let old = root.join("Reprise/Data/GameManager/Previous").join(id);
             fs::rename(&game, &old).unwrap();
-            assert_eq!(inventory(root).unwrap()[0].version, version);
-            assert!(replace(root, id, Some((b"truncated", version))).is_err());
-            replace(root, id, Some((&bytes, version))).unwrap();
+            assert_eq!(inventory(root, Kind::Game).unwrap()[0].version, version);
+            assert!(replace(root, Kind::Game, id, Some((b"truncated", version))).is_err());
+            replace(root, Kind::Game, id, Some((&bytes, version))).unwrap();
             assert_eq!(fs::read(&extra).unwrap(), b"user");
-            replace(root, id, None).unwrap();
-            assert!(inventory(root).unwrap().is_empty());
+            replace(root, Kind::Game, id, None).unwrap();
+            assert!(inventory(root, Kind::Game).unwrap().is_empty());
             assert_eq!(fs::read(&extra).unwrap(), b"user");
         }
     }

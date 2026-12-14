@@ -1,5 +1,4 @@
 import React from "react";
-import { useHeadingFocus } from "../hooks/useHeadingFocus";
 import { backendAvailable, invoke } from "../lib/backend";
 import { errorDetail } from "../lib/errors";
 import { appendSessionLog } from "../lib/sessionLog";
@@ -11,11 +10,15 @@ interface Props {
   onBack: () => void;
 }
 
+const statusMessages = {
+  checking: "Checking USB access setup…",
+  enabling: "Waiting for administrator authentication…",
+  ready: "iPod access is enabled.",
+  required: "The installer will continue running as your normal user.",
+};
+
 export function UsbPermissionsScreen({ onContinue, onBack }: Props) {
-  const { headingRef } = useHeadingFocus();
-  const [status, setStatus] = React.useState<"checking" | "required" | "enabling" | "ready">(
-    "checking",
-  );
+  const [status, setStatus] = React.useState<keyof typeof statusMessages>("checking");
   const [error, setError] = React.useState<string | null>(null);
   const continueRef = React.useRef(onContinue);
   continueRef.current = onContinue;
@@ -66,32 +69,25 @@ export function UsbPermissionsScreen({ onContinue, onBack }: Props) {
 
   return (
     <InstallerScreen.Root aria-labelledby="usb-permissions-title">
-      <InstallerScreen.Title id="usb-permissions-title" ref={headingRef} tabIndex={-1}>
-        Enable iPod access.
-      </InstallerScreen.Title>
-      <p className="mx-auto mt-6 max-w-120 text-[14px] leading-6 text-body">
+      <InstallerScreen.Symbol kind="information" />
+      <InstallerScreen.Title id="usb-permissions-title">Enable iPod access</InstallerScreen.Title>
+      <InstallerScreen.Description>
         Linux needs a one-time setup to let this installer communicate with your iPod. Your desktop
         will ask for administrator authentication.
-      </p>
-      <p className="mt-4 text-[13px] text-body" role="status">
-        {status === "checking"
-          ? "Checking USB access setup…"
-          : status === "enabling"
-            ? "Waiting for administrator authentication…"
-            : status === "ready"
-              ? "iPod access is enabled."
-              : "The installer will continue running as your normal user."}
+      </InstallerScreen.Description>
+      <p className="setup-summary justify-center text-[13px] text-body" role="status">
+        {statusMessages[status]}
       </p>
       {error && (
         <p role="alert" className="mt-4 text-[13px] text-error">
           {error}
         </p>
       )}
-      <InstallerScreen.Actions className="mt-7">
+      <InstallerScreen.Actions>
         <Button.Root disabled={pending} onClick={onBack}>
           <Button.Label>Back</Button.Label>
         </Button.Root>
-        <Button.Root disabled={pending} onClick={continueSetup}>
+        <Button.Root intent="primary" disabled={pending} onClick={continueSetup}>
           <Button.Label>{status === "ready" ? "Continue" : "Enable iPod access"}</Button.Label>
         </Button.Root>
       </InstallerScreen.Actions>

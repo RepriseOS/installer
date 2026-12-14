@@ -1,10 +1,12 @@
 import React from "react";
-import { useHeadingFocus } from "../hooks/useHeadingFocus";
-import { getInstallationState, subscribeToInstallation } from "../lib/installation";
+import {
+  completionMessage,
+  getInstallationState,
+  subscribeToInstallation,
+} from "../lib/installation";
 import { Button } from "./ui/Button";
 import { InstallerScreen } from "./ui/InstallerScreen";
-import { SuccessSymbol } from "./ui/SuccessSymbol";
-import { WarningSymbol } from "./ui/WarningSymbol";
+import { SupportLink } from "./ui/SupportLink";
 
 interface ISuccessScreenProps {
   onDone: () => void;
@@ -17,38 +19,23 @@ const bootOptions = [
 ];
 
 const SuccessScreen: React.FC<ISuccessScreenProps> = ({ onDone }) => {
-  const { headingRef } = useHeadingFocus();
-  const { outcome, keepFiles, leftovers, checkExtensions } = React.useSyncExternalStore(
-    subscribeToInstallation,
-    getInstallationState,
-  );
+  const state = React.useSyncExternalStore(subscribeToInstallation, getInstallationState);
+  const { outcome, leftovers, checkExtensions } = state;
   const uninstalled = outcome === "files_removed" || outcome === "uninstaller_sent";
 
   return (
     <InstallerScreen.Root aria-labelledby="success-title">
-      <div className="mx-auto mb-8 size-20">
-        <SuccessSymbol />
-      </div>
-      <InstallerScreen.Title id="success-title" ref={headingRef} tabIndex={-1}>
-        You’re all set.
-      </InstallerScreen.Title>
+      <InstallerScreen.Symbol kind="success" />
+      <InstallerScreen.Title id="success-title">You’re all set</InstallerScreen.Title>
       <InstallerScreen.Description className="max-w-125">
-        {outcome === "files_updated"
-          ? "Update complete. Your iPod will restart. Once it restarts, disconnect USB."
-          : outcome === "files_removed"
-            ? `${leftovers.length ? "" : "RepriseOS is removed. "}Your iPod will restart into Apple’s software. Once it restarts, disconnect USB.`
-            : outcome === "uninstaller_sent"
-              ? `${keepFiles ? "The RepriseOS files stay on your iPod and the" : leftovers.length ? "The" : "The RepriseOS files are removed and the"} bootloader uninstaller was sent. Your iPod puts Apple’s bootloader back on its own and restarts into Apple’s software. Once it restarts, disconnect USB.`
-              : "Your iPod will restart. Once it restarts, disconnect USB."}
+        {completionMessage(state)}
       </InstallerScreen.Description>
       {checkExtensions && (
         <aside
           aria-labelledby="extension-updates-title"
-          className="mx-auto mt-5 flex max-w-125 items-start gap-3 rounded-xl border border-[#d8b568] bg-[#fff3ce] px-4 py-3 text-left"
+          className="mx-auto mt-5 flex max-w-125 items-start gap-3 rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-left"
         >
-          <div className="mt-0.5 size-7 shrink-0">
-            <WarningSymbol />
-          </div>
+          <InstallerScreen.Symbol kind="warning" compact />
           <div>
             <h2 id="extension-updates-title" className="text-[16px] font-bold text-ink">
               Check for extension updates
@@ -56,7 +43,7 @@ const SuccessScreen: React.FC<ISuccessScreenProps> = ({ onDone }) => {
             <p className="mt-1 text-[14px] leading-5 text-ink">
               Reconnect your iPod, then open{" "}
               <strong className="whitespace-nowrap">
-                Manage extensions{" "}
+                Apps &amp; Extensions{" "}
                 <svg
                   aria-hidden="true"
                   className="inline-block h-3 w-2 align-[-0.06em] text-body"
@@ -73,7 +60,7 @@ const SuccessScreen: React.FC<ISuccessScreenProps> = ({ onDone }) => {
                 </svg>{" "}
                 <span className="sr-only">then </span>Updates
               </strong>{" "}
-              and choose <strong>Update all</strong> if available.
+              and choose <strong>Update all extensions</strong> if available.
             </p>
           </div>
         </aside>
@@ -86,13 +73,13 @@ const SuccessScreen: React.FC<ISuccessScreenProps> = ({ onDone }) => {
         </p>
       )}
       {!uninstalled && (
-        <div className="mx-auto mt-7 max-w-125">
+        <div className="mx-auto mt-5 max-w-116">
           <p className="text-[13px] leading-6 text-body">Choose a system as your iPod starts:</p>
-          <dl className="mt-4 rounded-2xl border border-[#d4d1cb] bg-[#f8f7f4]/90 px-5 py-2 text-[13px] shadow-[inset_0_1px_0_#ffffff,0_2px_6px_#30282006]">
+          <dl className="mt-2 border-y border-line px-2 text-[13px]">
             {bootOptions.map(({ controls, system }) => (
               <div
                 key={system}
-                className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-b border-[#e2dfd9] py-3 text-left last:border-0"
+                className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-b border-line py-2 text-left last:border-0"
               >
                 <dt className="text-body">{controls}</dt>
                 <dd className="font-medium text-ink">{system}</dd>
@@ -105,11 +92,16 @@ const SuccessScreen: React.FC<ISuccessScreenProps> = ({ onDone }) => {
           </p>
         </div>
       )}
-      <InstallerScreen.Actions className="mt-7">
-        <Button.Root className="min-w-40" onClick={onDone}>
+      <InstallerScreen.Actions>
+        <Button.Root intent="primary" onClick={onDone}>
           <Button.Label>Done</Button.Label>
         </Button.Root>
       </InstallerScreen.Actions>
+      {(outcome === "installer_sent" || outcome === "files_updated") && (
+        <div className="mt-4 text-xs text-body">
+          <SupportLink />
+        </div>
+      )}
     </InstallerScreen.Root>
   );
 };

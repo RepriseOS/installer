@@ -60,7 +60,7 @@ export async function simulateInstallation(
   return {
     operation: "install",
     outcome: "installer_sent",
-    backup_path: "Simulated backup (no files written)",
+    backup_path: "",
   };
 }
 
@@ -102,7 +102,7 @@ export async function simulateUninstall(
   return {
     operation: "uninstall",
     outcome: "uninstaller_sent",
-    backup_path: "Simulated backup (no files written)",
+    backup_path: "",
     leftovers: keepFiles ? [] : (scenario.leftovers ?? []),
   };
 }

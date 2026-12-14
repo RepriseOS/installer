@@ -16,6 +16,7 @@
         "height": 900,
         "minWidth": 800,
         "minHeight": 640,
+        "preventOverflow": { "width": 96, "height": 128 },
         "center": true
       }
     ],

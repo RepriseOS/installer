@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Information</title>
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#f5f7fa"/>
+      <stop offset=".5" stop-color="#c8d0da"/>
+      <stop offset="1" stop-color="#9da6b2"/>
+    </linearGradient>
+    <linearGradient id="steel" x2="0" y2="1">
+      <stop stop-color="#fefeff"/>
+      <stop offset=".5" stop-color="#dce1e8"/>
+      <stop offset="1" stop-color="#f8fafc"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="0" y2="1">
+      <stop stop-color="#62c1ff"/>
+      <stop offset=".5" stop-color="#3197fb"/>
+      <stop offset="1" stop-color="#1253cc"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="65" r="54" fill="url(#rim)" stroke="#8e98a5" stroke-width="1.6"/>
+  <circle cx="64" cy="63" r="52" fill="url(#steel)"/>
+  <circle cx="64" cy="64" r="46" fill="#fff"/>
+  <circle cx="64" cy="63" r="45" fill="url(#blue)" stroke="#1665cf" stroke-width="1.5"/>
+  <circle cx="64" cy="42" r="6.5" fill="#fff"/>
+  <rect x="58.5" y="55" width="11" height="35" rx="5.5" fill="#fff"/>
+</svg>

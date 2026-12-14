@@ -3,7 +3,7 @@ import type { CatalogScreenshot } from "../../lib/catalog";
 import { cn } from "../../lib/cn";
 
 const arrowClass =
-  "glass-button glass-button-neutral inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-[#c2bfba] text-ink transition-opacity disabled:pointer-events-none disabled:opacity-0";
+  "glass-button glass-button-neutral inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-line text-ink transition-opacity disabled:pointer-events-none disabled:opacity-0";
 
 const Chevron = ({ back }: { back?: boolean }) => (
   <svg className="size-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -17,7 +17,11 @@ const Chevron = ({ back }: { back?: boolean }) => (
   </svg>
 );
 
-export function ScreenshotCarousel({ screenshots }: { screenshots: CatalogScreenshot[] }) {
+export function ScreenshotCarousel({
+  screenshots,
+}: {
+  screenshots: Pick<CatalogScreenshot, "url" | "alt" | "width" | "height">[];
+}) {
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const count = screenshots.length;
@@ -45,25 +49,9 @@ export function ScreenshotCarousel({ screenshots }: { screenshots: CatalogScreen
   };
 
   return (
-    <section
-      className="mt-6 rounded-2xl border border-[#d5d2cc] bg-white/45 px-5 py-6"
-      aria-roledescription="carousel"
-      aria-label="Screenshots"
-    >
+    <section className="min-w-0" aria-roledescription="carousel" aria-label="Screenshots">
       <div className="flex items-center justify-center gap-4">
-        {multiple && (
-          <button
-            type="button"
-            className={arrowClass}
-            aria-label="Previous screenshot"
-            disabled={index === 0}
-            onClick={() => go(index - 1)}
-          >
-            <Chevron back />
-          </button>
-        )}
-
-        <div className="relative w-full min-w-0 max-w-84 rounded-[14px] bg-[linear-gradient(180deg,#3a3a3d_0%,#1b1b1d_100%)] p-2 shadow-[inset_0_1px_0_#ffffff26,0_1px_0_#fff,0_10px_24px_#29241c40]">
+        <div className="relative w-full min-w-0 max-w-84 rounded-[14px] bg-[linear-gradient(180deg,#3a3a3d_0%,#1b1b1d_100%)] p-2 shadow-[inset_0_1px_0_#ffffff26,0_10px_24px_#29241c40]">
           {/* biome-ignore lint/a11y/noStaticElementInteractions: focusable scroller takes arrow keys */}
           <div
             ref={track}
@@ -94,46 +82,57 @@ export function ScreenshotCarousel({ screenshots }: { screenshots: CatalogScreen
             aria-hidden="true"
           />
         </div>
-
-        {multiple && (
-          <button
-            type="button"
-            className={arrowClass}
-            aria-label="Next screenshot"
-            disabled={index === count - 1}
-            onClick={() => go(index + 1)}
-          >
-            <Chevron />
-          </button>
-        )}
       </div>
 
       {multiple && (
         <>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
-            {screenshots.map((shot, i) => (
-              <button
-                key={shot.url}
-                type="button"
-                className={cn(
-                  "overflow-hidden rounded-[5px] border-2 transition-[border-color,opacity]",
-                  i === index ? "border-focus" : "border-transparent opacity-60 hover:opacity-100",
-                )}
-                aria-label={`Show screenshot ${i + 1}`}
-                aria-current={i === index ? "true" : undefined}
-                onClick={() => go(i)}
-              >
-                <img
-                  className="block h-9 w-12 bg-black object-cover [image-rendering:pixelated]"
-                  src={shot.url}
-                  alt=""
-                  width={48}
-                  height={36}
-                  loading="lazy"
-                  draggable={false}
-                />
-              </button>
-            ))}
+          <div className="mt-5 flex items-center justify-center gap-1.5">
+            <button
+              type="button"
+              className={arrowClass}
+              aria-label="Previous screenshot"
+              disabled={index === 0}
+              onClick={() => go(index - 1)}
+            >
+              <Chevron back />
+            </button>
+
+            <div className="flex flex-wrap justify-center gap-1">
+              {screenshots.map((shot, i) => (
+                <button
+                  key={shot.url}
+                  type="button"
+                  className={cn(
+                    "overflow-hidden rounded-[5px] border-2 transition-[border-color,opacity]",
+                    i === index
+                      ? "border-focus"
+                      : "border-transparent opacity-60 hover:opacity-100",
+                  )}
+                  aria-label={`Show screenshot ${i + 1}`}
+                  aria-current={i === index ? "true" : undefined}
+                  onClick={() => go(i)}
+                >
+                  <img
+                    className="block h-7 w-10 bg-black object-cover [image-rendering:pixelated]"
+                    src={shot.url}
+                    alt=""
+                    width={48}
+                    height={36}
+                    loading="lazy"
+                    draggable={false}
+                  />
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className={arrowClass}
+              aria-label="Next screenshot"
+              disabled={index === count - 1}
+              onClick={() => go(index + 1)}
+            >
+              <Chevron />
+            </button>
           </div>
           <p className="sr-only" aria-live="polite" aria-atomic="true">
             Screenshot {index + 1} of {count}

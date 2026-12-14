@@ -1,24 +1,23 @@
 import { motion, useReducedMotion } from "framer-motion";
 import React from "react";
 import ipodClassic from "../../assets/iPodClassic.png";
-import { cn } from "../../lib/cn";
 
 interface IIpodIllustrationProps {
-  className?: string;
-  onLoad?: () => void;
+  onLoad: () => void;
+  onError: () => void;
   showHighlights: boolean;
 }
 
 const IpodIllustration: React.FC<IIpodIllustrationProps> = ({
-  className,
   onLoad,
+  onError,
   showHighlights,
 }) => {
   const glowId = React.useId();
   const reducedMotion = useReducedMotion();
 
   return (
-    <div className={cn("relative h-full w-fit select-none", className)}>
+    <div className="relative size-[clamp(290px,47vh,375px)] shrink-0 select-none">
       <img
         src={ipodClassic}
         alt={
@@ -29,8 +28,9 @@ const IpodIllustration: React.FC<IIpodIllustrationProps> = ({
         width={1024}
         height={1024}
         draggable={false}
+        className="block size-full object-contain"
         onLoad={onLoad}
-        className="block h-full w-auto"
+        onError={onError}
       />
       {showHighlights && (
         <motion.svg

@@ -3,7 +3,37 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#eeedea" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Apply the preview override before a scenario reload can paint the system theme.
+      const development = "%DEV%";
+      if (development === "true") {
+        const params = new URLSearchParams(location.search);
+        const appearance = params.get("appearance");
+        if (params.has("dev-panel") && (appearance === "light" || appearance === "dark")) {
+          document.documentElement.dataset.appearance = appearance;
+        }
+      }
+    </script>
+    <style>
+      @layer startup {
+        html {
+          background: #f6f6f6;
+        }
+        @media (prefers-color-scheme: dark) {
+          html:not([data-appearance="light"]) {
+            background: #191a1d;
+          }
+        }
+        html[data-appearance="dark"] {
+          background: #191a1d;
+          color-scheme: dark;
+        }
+        html[data-appearance="light"] {
+          color-scheme: light;
+        }
+      }
+    </style>
     <title>RepriseOS Installer</title>
   </head>
 

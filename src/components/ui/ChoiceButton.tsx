@@ -1,32 +1,19 @@
-import type React from "react";
-import { cn } from "../../lib/cn";
-import { Button } from "./Button";
+import { Button } from "@base-ui/react/button";
 
-interface IChoiceButtonProps
-  extends Omit<React.ComponentProps<typeof Button.Root>, "children" | "title"> {
+interface ChoiceButtonProps {
+  icon: string;
   title: string;
   description: string;
+  disabled?: boolean;
+  onClick: () => void;
 }
 
-const ChoiceButton: React.FC<IChoiceButtonProps> = ({
-  title,
-  description,
-  className,
-  ...props
-}) => {
+export function ChoiceButton({ icon, title, description, ...props }: ChoiceButtonProps) {
   return (
-    <Button.Root
-      className={cn("h-auto min-h-24 w-full justify-start rounded-xl py-5 text-left", className)}
-      {...props}
-    >
-      <Button.Label>
-        <span className="block text-[15px] font-bold">{title}</span>
-        <span className="mt-2 block text-[12px] leading-5 font-normal text-body">
-          {description}
-        </span>
-      </Button.Label>
-    </Button.Root>
+    <Button className="welcome-choice" {...props}>
+      <img src={icon} width={65} height={65} alt="" draggable={false} />
+      <span className="text-[17px] font-medium">{title}</span>
+      <span className="max-w-53 text-[13px] text-balance text-body">{description}</span>
+    </Button>
   );
-};
-
-export { ChoiceButton };
+}

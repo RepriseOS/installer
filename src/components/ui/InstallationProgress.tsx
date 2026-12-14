@@ -13,9 +13,9 @@ const InstallationProgress: React.FC<IInstallationProgressProps> = ({ label, val
 
   return (
     <Progress.Root value={complete ? 100 : value} aria-label={label}>
-      <Progress.Track className="relative h-[18px] overflow-hidden rounded-full border border-[#9babb6] bg-[#dbe0e3] shadow-[inset_0_1px_3px_#36495826,0_1px_0_#ffffff]">
+      <Progress.Track className="relative h-[18px] overflow-hidden rounded-full border border-track-edge bg-track shadow-[inset_0_1px_3px_#36495826,0_1px_0_var(--highlight)]">
         <motion.div
-          className="absolute inset-y-0 left-0 overflow-hidden rounded-full bg-[#6baddb]"
+          className="absolute inset-y-0 left-0 overflow-hidden rounded-full bg-progress"
           initial={false}
           animate={{ width: `${value ?? 100}%` }}
           transition={{ duration: reducedMotion ? 0 : 0.12, ease: "linear" }}

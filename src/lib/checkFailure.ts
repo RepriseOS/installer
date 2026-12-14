@@ -1,6 +1,6 @@
 import type { CheckReport } from "./deviceChecks.ts";
 
-export interface CheckFailure {
+interface CheckFailure {
   title: string;
   message: string;
   action: "another-ipod" | "firmware" | "retry" | "override";

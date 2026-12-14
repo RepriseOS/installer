@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { createMockBackend } from "../src/dev/mockBackend.ts";
+import { findScenario } from "../src/dev/scenarios.ts";
 import {
   categoryOf,
   checkCompatibility,
@@ -14,7 +16,7 @@ import {
 import { mountedDevice } from "../src/lib/extensionDevice.ts";
 import {
   availableUpdates,
-  changeGame,
+  changeHomebrew,
   checkExtensionMounts,
   configureExtensions,
   ejectAndReboot,
@@ -27,6 +29,7 @@ import {
   refreshCatalog,
   removeExtension,
 } from "../src/lib/extensions.ts";
+import { marketplace } from "../src/lib/marketplace.ts";
 
 const base = "https://example.test/catalog/catalog-v1.json";
 const packages = new Map();
@@ -568,7 +571,7 @@ test("game changes preserve the pending extension restart state", async (t) => {
   mockIPC(() => undefined);
   configureExtensions({ fetch: fakeFetch(), device: simulatedDevice(), catalogUrl: base });
   await loadExtensions();
-  await changeGame("bounce", {
+  await changeHomebrew("game", "bounce", {
     version: "0.2",
     url: "https://example.test/bounce.zip",
     size: 10,
@@ -577,7 +580,7 @@ test("game changes preserve the pending extension restart state", async (t) => {
   assert.equal(getExtensionsState().operations["game/bounce"].status, "done");
   assert.equal(getExtensionsState().restartNeeded, false);
   await installExtension("night-shift");
-  await changeGame("bounce");
+  await changeHomebrew("game", "bounce");
   assert.equal(getExtensionsState().operations["game/bounce"].status, "done");
   assert.equal(getExtensionsState().restartNeeded, true);
 });
@@ -615,4 +618,97 @@ test("mounted catalog follows device changes and protects custom installs", asyn
     availableUpdates().map((entry) => entry.id),
     ["balance"],
   );
+});
+
+test("marketplace keeps dev installs, updates and removals in the chosen section", async (t) => {
+  const previous = globalThis.window;
+  const tauri = globalThis.isTauri;
+  globalThis.window = { crypto: globalThis.crypto };
+  globalThis.isTauri = true;
+  t.after(() => {
+    globalThis.window = previous;
+    globalThis.isTauri = tauri;
+  });
+  const backend = createMockBackend(findScenario("extensions-marketplace"), async () => {});
+  mockIPC((command, args) => backend.invoke(command, args));
+  configureExtensions({ device: mountedDevice, fetch: fakeFetch(), catalogUrl: base });
+  await loadExtensions();
+  const download = {
+    version: "0.2.0",
+    url: "https://example.test/dice.zip",
+    size: 12,
+    sha256: "00".repeat(32),
+  };
+  const dice = { id: "dice", name: "Dice", version: download.version, package: download };
+  const entries = [
+    { ...dice, kind: "app" },
+    { ...dice, kind: "game" },
+  ];
+  const view = (section, tab, query = "") =>
+    marketplace(getExtensionsState(), entries, {
+      section,
+      tab,
+      query,
+      category: "all",
+      compatibleOnly: false,
+    });
+
+  assert.deepEqual(
+    view("extension", "installed").items.map((item) => item.id),
+    ["homebrew"],
+  );
+  assert.equal(view("app", "updates").updateCount, 1);
+  assert.equal(view("app", "updates").items[0].installed, "0.1.0");
+  assert.equal(view("game", "updates").updateCount, 0);
+  assert.deepEqual(view("game", "installed").items, []);
+  assert.deepEqual(view("app", "browse", "missing").items, []);
+  assert.equal(view("app", "browse", "DICE").items.length, 1);
+
+  await changeHomebrew("game", "dice", download);
+  await changeHomebrew("app", "dice", download);
+  assert.equal(getExtensionsState().operations["game/dice"].kind, "install");
+  assert.equal(getExtensionsState().operations["app/dice"].kind, "update");
+  assert.equal(view("app", "updates").items.length, 0);
+  assert.equal(view("app", "installed").items[0].installed, "0.2.0");
+  await changeHomebrew("app", "dice");
+  assert.deepEqual(view("app", "installed").items, []);
+  assert.equal(view("game", "installed").items[0].installed, "0.2.0");
+  assert.equal(getExtensionsState().restartNeeded, false);
+});
+
+test("older extension scenarios retain library and compatibility information in Installed", async () => {
+  for (const id of ["extensions-older-builds", "extensions-installed"]) {
+    const backend = createMockBackend(findScenario(id), async () => {});
+    const { snapshot } = await backend.invoke("read_extension_device");
+    const state = {
+      catalog: { entries: document.extensions },
+      device: { ...snapshot, info: snapshot.device },
+    };
+    const { items } = marketplace(state, [], {
+      section: "extension",
+      tab: "installed",
+      query: "",
+      category: "all",
+      compatibleOnly: false,
+    });
+    assert.deepEqual(
+      items.map((item) => item.id),
+      ["night-shift", "dsp", "crossfeed"],
+    );
+    assert.equal(items[1].copies[0].library, true);
+    assert.equal(
+      installedCompatibility("crossfeed", state).compatible,
+      id === "extensions-installed",
+    );
+  }
+});
+
+test("the classic artwork follows iOpenPod's generation and finish mapping", async () => {
+  const { classicFinish } = await import("../src/lib/ipodArtwork.ts");
+  for (const code of ["MB029", "MB145", "MB562", "MC293", "PC293LL/A"])
+    assert.equal(classicFinish(code), "silver");
+  for (const code of ["MB147", "MB150"]) assert.equal(classicFinish(code), "black");
+  for (const code of ["MB565", "MC297", "XC297LL/A"]) assert.equal(classicFinish(code), "charcoal");
+  assert.equal(classicFinish("iPod classic"), null);
+  assert.equal(classicFinish(null), null);
 });

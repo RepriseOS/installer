@@ -62,6 +62,7 @@ function capture(backend) {
 test("scenario selection is deterministic and unknown commands never reach native IPC", async () => {
   assert.equal(new Set(scenarios.map((scenario) => scenario.id)).size, scenarios.length);
   assert.equal(findScenario(null).id, "unsupported-model");
+  assert.equal(findScenario("risk-confirmation").screen, "disclaimer");
   const backend = createMockBackend(findScenario(null), immediate);
   await assert.rejects(backend.invoke("unexpected_device_command"), /Unimplemented simulated/);
   assert.throws(() => installDevelopmentBackend(backend), /development build/);
@@ -141,7 +142,7 @@ test("installation scenarios report progress, failures, success and cancellation
       assert.equal(reached, scenario.installFailure.stage === "bootloader");
     } else {
       const result = await pending;
-      assert.match(result.backup_path, /Simulated/);
+      assert.equal(result.backup_path, "");
       assert.equal(events.at(-1).cancellable, false);
       if (uninstall) {
         assert.equal(result.outcome, "uninstaller_sent");
@@ -164,7 +165,7 @@ test("installation scenarios report progress, failures, success and cancellation
   const pending = backend.invoke("install", { onEvent: channel });
   await backend.invoke("cancel_install");
   await assert.rejects(pending, { cancelled: true });
-  assert.match((await backend.invoke("install", { onEvent: channel })).backup_path, /Simulated/);
+  assert.equal((await backend.invoke("install", { onEvent: channel })).backup_path, "");
 });
 
 test("update scenarios cover availability, manual mode, failures and simulated restart", async () => {

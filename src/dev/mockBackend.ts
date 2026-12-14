@@ -23,6 +23,10 @@ export function createMockBackend(
   // Discovery polls that still miss the iPod while it is put back in DFU.
   let awayPolls = 0;
   const copies = new Map((scenario.extensions?.installed ?? []).map((copy) => [copy.id, copy]));
+  const packages = {
+    app: new Map((scenario.extensions?.apps ?? []).map((item) => [item.id, item])),
+    game: new Map((scenario.extensions?.games ?? []).map((item) => [item.id, item])),
+  };
   let ejected = false;
   const apiText = (bytes: number[], at: number) =>
     `${bytes[at + 2] | (bytes[at + 3] << 8)}.${bytes[at] | (bytes[at + 1] << 8)}`;
@@ -112,7 +116,7 @@ export function createMockBackend(
           return {
             operation: scenario.checkExtensions ? "update" : "install",
             outcome: scenario.checkExtensions ? "files_updated" : "installer_sent",
-            backup_path: "Simulated backup (no files written)",
+            backup_path: "",
             check_extensions: !!scenario.checkExtensions,
           };
         }
@@ -146,7 +150,7 @@ export function createMockBackend(
         return simulateUpdate(scenario, channel(args), wait);
       case "about":
         return {
-          version: "0.0.0-dev",
+          version: "0.1.1",
           license: "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007",
           third_party: "Third-party software in the RepriseOS Installer desktop app.",
         };
@@ -165,12 +169,15 @@ export function createMockBackend(
             token: "mock",
             device: {
               model: "iPod classic 7G",
+              modelNumber: scenario.extensions?.modelNumber ?? "MC293",
               repriseos: "0.5.0",
               api,
               firmwareId: "660eb6ff",
               sdkFloor,
               ejectReboot: true,
             },
+            apps: [...packages.app.values()],
+            games: [...packages.game.values()],
             installed: [...copies.values()].map((copy: InstalledCopy) => ({
               folder: "/Reprise/Extensions/",
               firmware_id: "660eb6ff",
@@ -198,6 +205,19 @@ export function createMockBackend(
           requires: known?.requires ?? [],
           library: known?.library ?? false,
         });
+        return;
+      }
+      case "install_game":
+      case "remove_game": {
+        if (ejected || !scenario.extensions || args.token !== "mock")
+          throw new Error("iPod disconnected");
+        if (args.kind !== "app" && args.kind !== "game") throw new Error("Unknown package type");
+        const inventory = packages[args.kind];
+        if (command === "remove_game") inventory.delete(String(args.id));
+        else {
+          const { id, version } = args.game as { id: string; version: string };
+          inventory.set(id, { id, version });
+        }
         return;
       }
       case "remove_extension":

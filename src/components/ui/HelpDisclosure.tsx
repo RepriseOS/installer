@@ -12,7 +12,7 @@ const HelpDisclosure: React.FC<IHelpDisclosureProps> = ({ label, children }) => 
   const reducedMotion = useReducedMotion();
 
   return (
-    <Collapsible.Root open={open} onOpenChange={setOpen} className="mx-auto mt-6 max-w-125">
+    <Collapsible.Root open={open} onOpenChange={setOpen} className="mx-auto mt-3 max-w-116">
       <Collapsible.Trigger className="inline-flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-[12px] text-body outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-focus/50">
         <motion.span
           aria-hidden="true"
@@ -36,7 +36,7 @@ const HelpDisclosure: React.FC<IHelpDisclosureProps> = ({ label, children }) => 
         aria-hidden={!open}
       >
         <Collapsible.Panel keepMounted hidden={false} className="flow-root">
-          <div className="installer-well mt-3 rounded-lg px-5 py-4 text-left text-[13px] leading-6 text-body [&_p+p]:mt-3 [&_strong]:font-bold [&_strong]:text-ink">
+          <div className="mt-2 border-y border-line px-2 py-3 text-left text-[13px] leading-6 text-body [&_p+p]:mt-3 [&_strong]:font-bold [&_strong]:text-ink">
             {children}
           </div>
         </Collapsible.Panel>

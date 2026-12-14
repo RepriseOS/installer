@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Success</title>
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#f5f7fa"/>
+      <stop offset=".5" stop-color="#c8d0da"/>
+      <stop offset="1" stop-color="#9da6b2"/>
+    </linearGradient>
+    <linearGradient id="steel" x2="0" y2="1">
+      <stop stop-color="#fefeff"/>
+      <stop offset=".5" stop-color="#dce1e8"/>
+      <stop offset="1" stop-color="#f8fafc"/>
+    </linearGradient>
+    <linearGradient id="green" x2="0" y2="1">
+      <stop stop-color="#82da71"/>
+      <stop offset=".5" stop-color="#4cbe59"/>
+      <stop offset="1" stop-color="#219445"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="65" r="54" fill="url(#rim)" stroke="#8e98a5" stroke-width="1.6"/>
+  <circle cx="64" cy="63" r="52" fill="url(#steel)"/>
+  <circle cx="64" cy="64" r="46" fill="#fff"/>
+  <circle cx="64" cy="63" r="45" fill="url(#green)" stroke="#268740" stroke-width="1.5"/>
+  <path d="M40 64L56 80L88 46" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

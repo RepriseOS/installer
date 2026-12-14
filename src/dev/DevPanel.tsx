@@ -1,3 +1,4 @@
+import React from "react";
 import App from "../App";
 import { installDevelopmentBackend, savePreviewDebugZip } from "../lib/backend.ts";
 import { startDeviceChecks } from "../lib/deviceChecks.ts";
@@ -25,11 +26,49 @@ function selectScenario(id: string) {
   location.assign(url);
 }
 
+function AppearanceSwitch() {
+  const [appearance, setAppearance] = React.useState(() => {
+    const choice = new URLSearchParams(location.search).get("appearance");
+    return choice === "light" || choice === "dark" ? choice : "system";
+  });
+  React.useLayoutEffect(() => {
+    document.documentElement.dataset.appearance = appearance;
+    return () => {
+      delete document.documentElement.dataset.appearance;
+    };
+  }, [appearance]);
+
+  function choose(value: "light" | "dark" | "system") {
+    const url = new URL(location.href);
+    if (value === "system") url.searchParams.delete("appearance");
+    else url.searchParams.set("appearance", value);
+    history.replaceState(history.state, "", url);
+    setAppearance(value);
+  }
+
+  return (
+    <fieldset className="flex divide-x divide-line rounded-md border border-line shadow-xs">
+      <legend className="sr-only">Appearance</legend>
+      {(["system", "light", "dark"] as const).map((value) => (
+        <button
+          type="button"
+          className="glass-button-neutral cursor-pointer px-2.5 py-1.5 capitalize first-of-type:rounded-l-md last:rounded-r-md focus-visible:outline-focus aria-pressed:bg-accent aria-pressed:bg-none aria-pressed:text-on-accent"
+          aria-pressed={appearance === value}
+          key={value}
+          onClick={() => choose(value)}
+        >
+          {value}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 export function DevPanel() {
   return (
     <div className="grid h-full grid-rows-[auto_minmax(0,1fr)]">
       <aside
-        className="border-b border-black/20 bg-white p-3 pt-14 text-xs text-ink"
+        className="border-b border-line bg-toolbar p-3 text-xs text-ink"
         aria-label="Development scenarios"
       >
         <div className="flex flex-wrap items-center gap-3">
@@ -40,7 +79,7 @@ export function DevPanel() {
             id="dev-scenario"
             value={scenario.id}
             onChange={(event) => selectScenario(event.target.value)}
-            className="max-w-full rounded border border-black/20 bg-white p-2"
+            className="max-w-full rounded border border-line bg-panel p-2"
           >
             {[...new Set(scenarios.map((item) => item.group))].map((group) => (
               <optgroup key={group} label={group}>
@@ -56,11 +95,12 @@ export function DevPanel() {
           </select>
           <button
             type="button"
-            className="rounded border border-black/20 px-3 py-2"
+            className="rounded border border-line px-3 py-2"
             onClick={() => location.reload()}
           >
             Replay
           </button>
+          <AppearanceSwitch />
           <a href={location.pathname} className="ml-auto underline">
             Exit preview
           </a>
@@ -72,8 +112,9 @@ export function DevPanel() {
           screen: scenario.screen,
           mode: scenario.mode,
           keepFiles: scenario.keepFiles,
-          firmware: scenario.firmwareError ? null : mockFirmware,
-          packageDigest: mockPackage.digest,
+          firmware:
+            scenario.firmwareError || scenario.screen === "disclaimer" ? null : mockFirmware,
+          preparedPackage: mockPackage,
           localPackage: scenario.localPackage
             ? { ...mockPackage, filename: "repriseos.zip" }
             : undefined,

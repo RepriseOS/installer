@@ -16,6 +16,15 @@ const verbs = {
   remove: "Removing",
 } as const;
 
+export function OperationProgress({ kind }: Pick<Operation, "kind">) {
+  return (
+    <span role="status" className="inline-flex shrink-0 items-center gap-1.5 text-xs text-body">
+      <CheckStatusIndicator status="checking" />
+      {verbs[kind]}
+    </span>
+  );
+}
+
 interface IOperationStatusProps {
   operation: Operation;
   expanded: boolean;
@@ -29,14 +38,7 @@ const OperationStatus: React.FC<IOperationStatusProps> = ({
   onToggle,
   controls,
 }) => {
-  if (operation.status === "running") {
-    return (
-      <span role="status" className="inline-flex shrink-0 items-center gap-1.5 text-xs text-body">
-        <CheckStatusIndicator status="checking" />
-        {verbs[operation.kind]}
-      </span>
-    );
-  }
+  if (operation.status === "running") return <OperationProgress kind={operation.kind} />;
   return (
     <button
       type="button"

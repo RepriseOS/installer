@@ -1,5 +1,4 @@
 import React from "react";
-import { useHeadingFocus } from "../hooks/useHeadingFocus";
 import { describeCheckFailure } from "../lib/checkFailure";
 import {
   acceptUnknownHardware,
@@ -14,11 +13,14 @@ import { Button } from "./ui/Button";
 import { CheckList, type CheckStatus } from "./ui/CheckList";
 import { HelpDisclosure } from "./ui/HelpDisclosure";
 import { InstallerScreen } from "./ui/InstallerScreen";
+import { IpodIcon } from "./ui/IpodIcon";
 
 interface IDeviceChecksScreenProps {
   onContinue: () => void;
   /** The checks lead into an uninstall, which needs no firmware file. */
   uninstall?: boolean;
+  version?: string;
+  keepFiles: boolean;
   onBack: () => void;
   onChangeFirmware: () => void;
 }
@@ -38,6 +40,13 @@ const labels: Record<CheckId, string> = {
   version: "Recorded firmware",
 };
 
+const checkResults = {
+  failed: "Failed",
+  skipped: "Skipped",
+  checking: "Checking…",
+  pending: "Waiting",
+};
+
 function groupStatus(checks: Check[]): CheckStatus {
   if (checks.some((check) => check.status === "failed")) return "failed";
   if (checks.every((check) => check.status === "passed")) return "passed";
@@ -50,12 +59,13 @@ function groupStatus(checks: Check[]): CheckStatus {
 const DeviceChecksScreen: React.FC<IDeviceChecksScreenProps> = ({
   onContinue,
   uninstall = false,
+  version,
+  keepFiles,
   onBack,
   onChangeFirmware,
 }) => {
   const { checks, running, report, error, progress, device, reconnecting, replacement } =
     React.useSyncExternalStore(subscribeToChecks, getCheckState);
-  const { headingRef } = useHeadingFocus();
   const complete =
     !running &&
     !reconnecting &&
@@ -77,52 +87,58 @@ const DeviceChecksScreen: React.FC<IDeviceChecksScreenProps> = ({
     firmware: report?.identity?.recorded_firmware ?? "Supported",
   };
 
+  let title = "Checking your iPod";
+  if (replacement) title = "iPod detected";
+  else if (error) title = failure?.title ?? "Couldn’t complete the checks";
+  else if (complete) title = uninstall ? "Uninstall RepriseOS?" : "Install RepriseOS";
+  let confirmation = `RepriseOS${version ? ` ${version}` : ""} will be installed on this iPod.`;
+  if (uninstall) {
+    confirmation = keepFiles
+      ? "Restore Apple’s bootloader and keep the RepriseOS files."
+      : "Restore Apple’s bootloader and remove the RepriseOS files.";
+  }
+
+  function announcement() {
+    if (reconnecting) return "Looking for your iPod.";
+    if (replacement) return "An iPod was detected. Check the connected iPod to continue.";
+    if (complete) {
+      if (!report?.hardware_override) return "All checks passed.";
+      return `Experimental override accepted. Continuing ${uninstall ? "uninstall" : "installation"}.`;
+    }
+    if (error) return failure?.message ?? "Checks stopped. Review the error and try again.";
+    return current ? `Checking ${labels[current.id]}.` : "Finishing checks…";
+  }
+
   return (
     <InstallerScreen.Root aria-labelledby="checks-title">
-      <InstallerScreen.Title id="checks-title" ref={headingRef} tabIndex={-1}>
-        {replacement
-          ? "iPod detected."
-          : complete
-            ? "Checks complete."
-            : error
-              ? (failure?.title ?? "Couldn’t complete the checks.")
-              : "Checking your iPod."}
-      </InstallerScreen.Title>
-      <CheckList.Root className="mt-9 max-w-124" aria-label="Device checks">
-        {groups.map((group) => {
-          const status = groupStatus(checks.filter((check) => group.checks.includes(check.id)));
-          const result =
-            status === "passed"
-              ? results[group.id]
-              : status === "failed"
-                ? "Failed"
-                : status === "skipped"
-                  ? "Skipped"
-                  : status === "checking"
-                    ? "Checking…"
-                    : "Waiting";
-          return (
-            <CheckList.Item key={group.id} status={status}>
-              <CheckList.Label>{group.label}</CheckList.Label>
-              <CheckList.Result>{result}</CheckList.Result>
-            </CheckList.Item>
-          );
-        })}
-      </CheckList.Root>
+      <InstallerScreen.Icon uninstall={uninstall} />
+      <InstallerScreen.Title id="checks-title">{title}</InstallerScreen.Title>
+      {complete && <InstallerScreen.Description>{confirmation}</InstallerScreen.Description>}
+      {complete && report?.identity ? (
+        <div className="setup-summary max-w-98">
+          <IpodIcon size={60} model={report.identity.model} />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">iPod classic</p>
+            <p className="mt-0.5 text-[13px] text-body">{report.identity.model}</p>
+          </div>
+          <span className="text-[13px] text-body">Apple {report.identity.recorded_firmware}</span>
+        </div>
+      ) : (
+        <CheckList.Root className="mt-5 max-w-112" aria-label="Device checks">
+          {groups.map((group) => {
+            const status = groupStatus(checks.filter((check) => group.checks.includes(check.id)));
+            const result = status === "passed" ? results[group.id] : checkResults[status];
+            return (
+              <CheckList.Item key={group.id} status={status}>
+                <CheckList.Label>{group.label}</CheckList.Label>
+                <CheckList.Result>{result}</CheckList.Result>
+              </CheckList.Item>
+            );
+          })}
+        </CheckList.Root>
+      )}
       <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {reconnecting
-          ? "Looking for your iPod."
-          : replacement
-            ? "An iPod was detected. Check the connected iPod to continue."
-            : complete
-              ? report?.hardware_override
-                ? `Experimental override accepted. Continuing ${uninstall ? "uninstall" : "installation"}.`
-                : "All checks passed. Continue is available."
-              : error
-                ? (failure?.message ?? "Checks stopped. Review the error and try again.")
-                : current
-                  ? `Checking ${labels[current.id]}.`
-                  : "Finishing checks…"}
+        {announcement()}
       </p>
       {replacement && (
         <p className="mx-auto mt-5 max-w-124 text-[13px] leading-6 text-body" role="status">
@@ -163,7 +179,7 @@ const DeviceChecksScreen: React.FC<IDeviceChecksScreenProps> = ({
           )}
         </dl>
       </HelpDisclosure>
-      <InstallerScreen.Actions className="mt-7 min-h-12">
+      <InstallerScreen.Actions className="mt-6 min-h-7">
         {failure?.action === "override" ? (
           <>
             <Button.Root onClick={onBack}>
@@ -189,6 +205,7 @@ const DeviceChecksScreen: React.FC<IDeviceChecksScreenProps> = ({
               <Button.Label>DFU guide</Button.Label>
             </Button.Root>
             <Button.Root
+              intent="primary"
               disabled={running || reconnecting || !device}
               onClick={() => {
                 if (replacement) startDeviceChecks(replacement);
@@ -205,15 +222,20 @@ const DeviceChecksScreen: React.FC<IDeviceChecksScreenProps> = ({
             </Button.Root>
           </React.Fragment>
         ) : (
-          <Button.Root
-            className="min-w-40"
-            disabled={!complete}
-            onClick={() => {
-              if (complete) onContinue();
-            }}
-          >
-            <Button.Label>Continue</Button.Label>
-          </Button.Root>
+          <>
+            {complete && !report?.hardware_override && (
+              <Button.Root onClick={onBack}>Back</Button.Root>
+            )}
+            <Button.Root
+              intent={uninstall ? "danger" : "primary"}
+              disabled={!complete}
+              onClick={() => {
+                if (complete) onContinue();
+              }}
+            >
+              <Button.Label>{uninstall ? "Uninstall RepriseOS" : "Install RepriseOS"}</Button.Label>
+            </Button.Root>
+          </>
         )}
       </InstallerScreen.Actions>
     </InstallerScreen.Root>

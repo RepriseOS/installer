@@ -2,7 +2,7 @@ import { backendAvailable, createChannel, invoke } from "./backend.ts";
 import { errorDetail } from "./errors.ts";
 import { appendSessionLog } from "./sessionLog.ts";
 
-export interface DeviceSelector {
+interface DeviceSelector {
   bus: number;
   address: number;
 }
@@ -18,7 +18,7 @@ export interface DeviceInfo {
 
 export const checkIds = ["usb", "access", "dfu", "rom", "model", "version"] as const;
 export type CheckId = (typeof checkIds)[number];
-export type CheckStatus = "pending" | "running" | "passed" | "failed" | "skipped";
+type CheckStatus = "pending" | "running" | "passed" | "failed" | "skipped";
 export interface Check {
   id: CheckId;
   status: CheckStatus;

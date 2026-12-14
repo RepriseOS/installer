@@ -1,62 +1,57 @@
-import type React from "react";
+import installIcon from "../assets/install.svg";
+import marketplaceIcon from "../assets/marketplace.svg";
+import uninstallIcon from "../assets/uninstall.svg";
 import { useHeadingFocus } from "../hooks/useHeadingFocus";
 import { ChoiceButton } from "./ui/ChoiceButton";
-import { InstallerScreen } from "./ui/InstallerScreen";
 
-interface IMainScreenProps {
+interface MainScreenProps {
   onInstall: () => void;
   onUninstall: () => void;
   onManageExtensions: () => void;
-  onAbout: () => void;
-  installDisabled?: boolean;
-  updates: React.ReactNode;
+  installDisabled: boolean;
 }
 
-const MainScreen: React.FC<IMainScreenProps> = ({
+export function MainScreen({
   onInstall,
   onUninstall,
   onManageExtensions,
-  onAbout,
   installDisabled,
-  updates,
-}) => {
-  const { headingRef } = useHeadingFocus();
-
+}: MainScreenProps) {
+  const headingRef = useHeadingFocus();
   return (
-    <InstallerScreen.Root aria-labelledby="main-title">
-      <InstallerScreen.Title id="main-title" ref={headingRef} tabIndex={-1}>
+    <section aria-labelledby="main-title" className="mx-auto max-w-[790px] text-center">
+      <h1
+        id="main-title"
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-[clamp(3rem,9vw,4.875rem)] leading-[1.1] font-light tracking-[-0.032em] outline-none"
+      >
         RepriseOS
-      </InstallerScreen.Title>
-      <InstallerScreen.Actions className="mx-auto mt-9 max-w-100 flex-col gap-3">
+      </h1>
+      <p className="mt-3 text-[17px] text-body">What would you like to do?</p>
+      <div className="mt-[clamp(48px,9vh,88px)] grid grid-cols-3 gap-3">
         <ChoiceButton
-          title="Install/Update RepriseOS"
-          description="Install or update RepriseOS on your iPod."
+          icon={installIcon}
+          title="Install or Update"
+          description="Install the latest version of RepriseOS."
           onClick={onInstall}
           disabled={installDisabled}
         />
         <ChoiceButton
-          title="Manage extensions"
-          description="Add, update or remove extensions and games on a connected iPod."
+          icon={marketplaceIcon}
+          title="Apps & Extensions"
+          description="Manage apps, games and extensions."
           onClick={onManageExtensions}
           disabled={installDisabled}
         />
         <ChoiceButton
-          title="Uninstall RepriseOS"
-          description="Restore Apple’s bootloader and remove RepriseOS from your iPod."
+          icon={uninstallIcon}
+          title="Uninstall"
+          description="Remove RepriseOS and restore Apple’s bootloader."
           onClick={onUninstall}
           disabled={installDisabled}
         />
-      </InstallerScreen.Actions>
-      <button
-        type="button"
-        onClick={onAbout}
-        className="mx-auto mt-3 block cursor-pointer rounded-sm text-[12px] text-muted underline-offset-4 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-focus"
-      >
-        About
-      </button>
-      {updates}
-    </InstallerScreen.Root>
+      </div>
+    </section>
   );
-};
-
-export { MainScreen };
+}

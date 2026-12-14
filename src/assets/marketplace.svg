@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Shopping bag</title>
+  <defs>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#6ac9ff"/>
+      <stop offset=".48" stop-color="#3295fb"/>
+      <stop offset="1" stop-color="#1650cc"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#2381da"/>
+      <stop offset="1" stop-color="#0e348c"/>
+    </linearGradient>
+    <linearGradient id="handle" x2="0" y2="1">
+      <stop stop-color="#929fb2"/>
+      <stop offset=".28" stop-color="#eef3fc"/>
+      <stop offset="1" stop-color="white"/>
+    </linearGradient>
+  </defs>
+  <path d="M12 16L17 13H49L53 16L58 53Q59 58 54 58H10Q5 58 6 53Z" fill="url(#edge)"/>
+  <path d="M12 16H52L55 54Q55 59 51 59H13Q9 59 9 54Z" fill="url(#paper)" stroke="#1554b7" stroke-width=".8"/>
+  <path d="M13 17H51" stroke="white" opacity=".55"/>
+  <circle cx="22" cy="21" r="2.8" fill="#1151a3"/>
+  <circle cx="42" cy="21" r="2.8" fill="#1151a3"/>
+  <path d="M22 21V15a10 10 0 0 1 20 0V21" fill="none" stroke="#596474" stroke-width="4.3" stroke-linecap="round"/>
+  <path d="M22 21V15a10 10 0 0 1 20 0V21" fill="none" stroke="url(#handle)" stroke-width="3" stroke-linecap="round"/>
+  <g fill="#fff">
+    <rect x="22" y="30" width="9" height="9" rx="2"/>
+    <rect x="33" y="30" width="9" height="9" rx="2"/>
+    <rect x="22" y="41" width="9" height="9" rx="2"/>
+    <rect x="33" y="41" width="9" height="9" rx="2"/>
+  </g>
+</svg>

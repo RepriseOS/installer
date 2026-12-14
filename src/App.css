@@ -1,13 +1,54 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Lucida Grande", "Lucida Sans Unicode", "Lucida Sans", Geneva, Verdana, sans-serif;
-  --color-surface: #eeedea;
-  --color-ink: #302f2d;
-  --color-body: #5b5955;
-  --color-muted: #77736d;
-  --color-error: #aa3e36;
-  --color-focus: #aa7435;
+  --font-sans: "Helvetica Neue", "Segoe UI", Helvetica, Arial, sans-serif;
+  --color-accent: #096fda;
+  --color-accent-light: #3895fc;
+  --color-danger: #b94137;
+  --color-danger-light: #cb5b50;
+  --color-positive: #4a8951;
+  --color-caution: #b57824;
+  --color-on-accent: #fff;
+  --color-scroll-thumb: #38383f66;
+  --color-scroll-hover: #38383f99;
+  --color-progress: #6baddb;
+  --color-track-edge: #9babb6;
+  --color-track: #dbe0e3;
+  --color-surface: #f6f6f6;
+  --color-panel: #fff;
+  --color-toolbar: #e8e8e8;
+  --color-line: #ceced0;
+  --color-ink: #272729;
+  --color-body: #606065;
+  --color-muted: #68686e;
+  --color-error: #b12c28;
+  --color-focus: #0766ce;
+  --color-warning: #855004;
+  --color-ok: #347244;
+}
+
+@utility dark-palette {
+  color-scheme: dark;
+  --color-accent: #0969ce;
+  --color-accent-light: #2787ee;
+  --color-scroll-thumb: #f5f5ff55;
+  --color-scroll-hover: #f5f5ff85;
+  --color-track-edge: #17191c;
+  --color-track: #33363c;
+  --color-surface: #191a1d;
+  --color-panel: #202124;
+  --color-toolbar: #242529;
+  --color-line: #ffffff21;
+  --color-ink: #f1f1f3;
+  --color-body: #c2c3ca;
+  --color-muted: #afb0b7;
+  --color-error: #ff9288;
+  --color-focus: #79bfff;
+  --color-warning: #ffcb83;
+  --color-ok: #92d799;
+  --stage: linear-gradient(#232427, #141517);
+  --control: linear-gradient(#414247, #323337);
+  --highlight: #ffffff18;
 }
 
 @layer base {
@@ -19,7 +60,22 @@
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    color-scheme: light dark;
+    --stage: linear-gradient(#fbfbfb, #eaeaea);
+    --control: linear-gradient(#fff, #f8f8f9);
+    --highlight: #ffffffa8;
+  }
+
+  :root[data-appearance="light"] {
     color-scheme: light;
+  }
+  :root[data-appearance="dark"] {
+    @apply dark-palette;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-appearance="light"]) {
+      @apply dark-palette;
+    }
   }
 
   html,
@@ -34,62 +90,223 @@
     min-width: 320px;
   }
 
+  @supports selector(::-webkit-scrollbar) {
+    ::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+    ::-webkit-scrollbar-thumb {
+      min-height: 28px;
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background: var(--color-scroll-thumb) padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover,
+    ::-webkit-scrollbar-thumb:active {
+      background-color: var(--color-scroll-hover);
+      border-width: 2px;
+    }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-scroll-thumb) transparent;
+    }
+  }
+
   button {
     -webkit-tap-highlight-color: transparent;
   }
 
   ::selection {
-    background: #e8cfa8;
-    color: #302f2d;
+    background: var(--color-accent);
+    color: var(--color-on-accent);
   }
 }
 
 @layer components {
-  .installer-panel {
-    @apply rounded-2xl border border-[#d4d1cb] bg-[#f8f7f4]/90 shadow-[inset_0_1px_0_#ffffff,0_2px_8px_#3a332b08];
-  }
-
   .extension-chip {
-    @apply rounded-full border border-[#d7c39c] bg-[#f8efdf] px-2 text-[10.5px] text-[#7a5a24];
+    @apply rounded-full bg-warning/10 px-2 py-0.5 text-[11px] text-warning;
   }
 
   .app-surface {
-    background:
-      radial-gradient(ellipse at 50% 38%, #ffffffb3 0%, #ffffff00 65%),
-      linear-gradient(180deg, #f4f3f0 0%, #eeedea 58%, #e5e3df 100%);
-    box-shadow: inset 0 1px 0 #fff;
+    background: var(--stage);
   }
 
-  .warning-symbol {
-    position: relative;
-    filter: drop-shadow(0 2px 1px #70491525) drop-shadow(0 12px 12px #805b2720);
+  .welcome-choice {
+    @apply flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-transparent px-2.5 pt-3 pb-4 text-center outline-none transition-colors hover:border-ink/10 hover:bg-ink/5 focus-visible:ring-3 focus-visible:ring-focus/60 disabled:pointer-events-none disabled:opacity-50;
   }
 
-  .warning-pulse {
-    background: #bd8b3d;
+  .welcome-choice img {
+    @apply mb-1.5 drop-shadow-sm motion-safe:transition-transform;
+  }
+
+  .welcome-choice:is(:hover, :focus-visible) img {
+    transform: translateY(-3px);
+  }
+
+  .app-footer {
+    @apply grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-t border-line bg-toolbar px-4 text-xs;
+    box-shadow: inset 0 1px var(--highlight);
+  }
+
+  .footer-link {
+    @apply inline-flex cursor-pointer items-center gap-1.5 rounded-sm py-1 hover:text-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-default disabled:opacity-60;
+  }
+
+  .info-mark {
+    @apply grid size-4 place-items-center rounded-full border;
+    font:
+      bold 12px / 1 Georgia,
+      serif;
+  }
+
+  .sheet-layer {
+    @apply fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0;
+  }
+  .sheet-layer[open] {
+    @apply grid place-items-center;
+  }
+  .sheet-layer::backdrop {
+    background: transparent;
+  }
+  .sheet-backdrop {
+    @apply absolute inset-0 bg-black/35 backdrop-blur-xs;
+  }
+  .sheet {
+    @apply relative overflow-auto overscroll-contain rounded-xl border border-line bg-panel text-ink shadow-2xl;
+    max-height: calc(100dvh - 2.5rem);
+    max-width: calc(100vw - 2.75rem);
+  }
+  .small-sheet {
+    @apply w-[28rem] px-8 pt-9 pb-6 text-center;
+  }
+  .detail-sheet {
+    width: calc(100vw - 2.75rem);
+    height: calc(100dvh - 2.5rem);
+    overflow: hidden;
+  }
+  .sheet-close {
+    @apply absolute top-5 right-5 z-10 grid size-6 cursor-pointer place-items-center rounded-full border border-line bg-ink/5 text-body hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-focus;
+  }
+  .detail-heading {
+    @apply flex shrink-0 items-center gap-4 border-b border-line bg-surface py-5 pr-16 pl-7;
+  }
+  .detail-content {
+    @apply grid min-h-0 flex-1 items-start gap-7 overflow-auto overscroll-contain px-7 py-6;
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+    align-content: start;
+  }
+  .detail-links {
+    @apply flex shrink-0 items-center justify-between gap-5 border-t border-line bg-surface px-7 py-3 text-[13px] text-focus;
+  }
+  .detail-facts {
+    @apply mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 border-t border-line pt-4 text-[13px];
+  }
+  .detail-facts dt {
+    @apply text-body;
+  }
+  .detail-facts dd {
+    @apply font-medium;
+  }
+  @media (max-width: 900px) {
+    .detail-content {
+      grid-template-columns: 40% minmax(0, 1fr);
+    }
+  }
+
+  .sidebar-heading {
+    @apply px-2 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase select-none;
+  }
+  .installer-checkbox {
+    @apply grid size-[14px] shrink-0 cursor-pointer appearance-none place-items-center rounded-[4px] border border-ink/30 text-ink shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50;
+    background: var(--control);
+  }
+  .installer-checkbox:checked::after {
+    content: "";
+    width: 5px;
+    height: 9px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  @media (forced-colors: active) {
+    .installer-checkbox {
+      appearance: auto;
+    }
+    .installer-checkbox:checked::after {
+      content: none;
+    }
+  }
+
+  .catalog-row {
+    @apply relative flex items-center gap-3.5 border-t border-line px-3 py-3.5 first:border-t-0 hover:bg-ink/5;
+  }
+  .catalog-title {
+    @apply cursor-pointer text-left text-sm font-semibold after:absolute after:inset-0 focus-visible:outline-focus;
+  }
+
+  .dfu-guide {
+    --ipod-column: 14rem;
+    grid-template-columns: var(--ipod-column) minmax(0, 1fr);
+  }
+
+  /* The illustration spans the guide so its starting center is independent of the text. */
+  .dfu-illustration {
+    transform: translateX(calc((var(--ipod-column) - 100%) / 2));
+  }
+  .dfu-illustration[data-phase="loading"] {
+    opacity: 0;
+  }
+  .dfu-illustration[data-phase="entering"] {
+    animation: dfu-arrival 760ms cubic-bezier(0.22, 0.75, 0.24, 1) both;
+  }
+  @keyframes dfu-arrival {
+    0% {
+      opacity: 0;
+      transform: translateX(0) scale(0.96);
+    }
+    30%,
+    43% {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+    }
+    100% {
+      opacity: 1;
+      transform: translateX(calc((var(--ipod-column) - 100%) / 2));
+    }
+  }
+
+  .setup-summary {
+    @apply mx-auto mt-5 flex w-full max-w-116 items-center gap-3 border-y border-line px-1.5 py-3 text-left;
   }
 
   .installer-well {
-    border: 1px solid #cbc8c2;
-    background: linear-gradient(180deg, #e9e7e2 0%, #f6f5f2 100%);
-    box-shadow:
-      inset 0 1px 3px #3028200d,
-      0 1px 0 #ffffff;
+    @apply rounded-lg border border-line bg-surface shadow-inner;
   }
 
   .glass-button {
     cursor: pointer;
   }
-
   .glass-button-neutral {
-    background: linear-gradient(180deg, #fdfcfb 0%, #eae8e5 100%);
+    background: var(--control);
     box-shadow:
-      inset 0 1px 0 #ffffffb3,
-      0 2px 3px #29241c0d;
+      inset 0 1px var(--highlight),
+      0 1px 2px #0001;
+  }
+  .glass-button-primary {
+    background: linear-gradient(var(--color-accent-light), var(--color-accent));
+    box-shadow:
+      inset 0 1px #ffffff35,
+      0 1px 1px #0001;
   }
 
   .glass-button-danger {
-    background: linear-gradient(180deg, #cb5b50 0%, #b94137 100%);
+    background: linear-gradient(var(--color-danger-light), var(--color-danger));
     box-shadow:
       inset 0 1px 0 #ffffff33,
       0 2px 4px #68231e1a;
@@ -108,25 +325,12 @@
   }
 
   .installation-log {
-    border: 1px solid #bcbab5;
-    background: #fafaf8;
-    box-shadow:
-      0 1px 0 #fff,
-      0 4px 12px #3028200a;
+    @apply border-t border-line bg-panel;
   }
-
   .installation-log-toolbar {
-    border-bottom: 1px solid #bcbab5;
-    background: linear-gradient(180deg, #faf9f7 0%, #e5e3df 100%);
-    box-shadow: inset 0 1px 0 #fff;
-    text-shadow: 0 1px 0 #ffffffb3;
+    @apply border-b border-line bg-toolbar;
   }
-
   .installation-log-content {
-    background: #fcfcfa;
-    box-shadow: inset 0 1px 3px #3028200a;
-    scrollbar-width: thin;
-    scrollbar-color: #c1beb7 #f3f2ee;
     font-family: Menlo, Monaco, Consolas, monospace;
   }
 }

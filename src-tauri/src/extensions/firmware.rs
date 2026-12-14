@@ -55,6 +55,7 @@ pub(super) fn identify(payload: &[u8], model: String) -> Option<DeviceInfo> {
         retired_theme_packs: uses_reprise_data
             && capabilities.is_some_and(|(api, _)| api >= 0x1005b),
         model,
+        model_number: None,
         eject_reboot: locate(payload, super::eject::FIRMWARE_PATH).is_some(),
         repriseos: version.into(),
         revision: revision.map(str::to_owned),

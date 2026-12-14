@@ -110,6 +110,26 @@ fn candidate(root: &Path) -> bool {
         && firmware_files(root).is_some()
 }
 
+fn classic_model(sysinfo: &[u8; 0x120]) -> (&'static str, Option<String>) {
+    let unknown = ("iPod classic", None);
+    if !sysinfo.starts_with(b"IsyS") {
+        return unknown;
+    }
+    let Ok(raw) = std::str::from_utf8(&sysinfo[0x98..0xa8]) else {
+        return unknown;
+    };
+    let Some(code) = raw.get(1..5) else {
+        return unknown;
+    };
+    let generation = match code {
+        "C293" | "C297" => "iPod classic 7G",
+        "B562" | "B565" => "iPod classic 6.5G",
+        "B029" | "B147" | "B145" | "B150" => "iPod classic 6G",
+        _ => return unknown,
+    };
+    (generation, Some(format!("M{code}")))
+}
+
 pub(super) fn inspect(root: &Path) -> Result<Option<Mount>> {
     if !candidate(root) {
         return Ok(None);
@@ -135,22 +155,11 @@ pub(super) fn inspect(root: &Path) -> Result<Option<Mount>> {
         .seek(SeekFrom::Start(0x25100))
         .map_err(|e| e.to_string())?;
     loader.read_exact(&mut sysinfo).map_err(|e| e.to_string())?;
-    let model = if sysinfo.starts_with(b"IsyS") {
-        let raw = std::str::from_utf8(&sysinfo[0x98..0xa8])
-            .unwrap_or("")
-            .trim_end_matches('\0');
-        match raw.get(1..) {
-            Some("C293" | "C297") => "iPod classic 7G",
-            Some("B562" | "B565") => "iPod classic 6.5G",
-            Some("B029" | "B147" | "B145" | "B150") => "iPod classic 6G",
-            _ => "iPod classic",
-        }
-    } else {
-        "iPod classic"
-    };
-    let Some(device) = firmware::identify(&payload, model.into()) else {
+    let (model, model_number) = classic_model(&sysinfo);
+    let Some(mut device) = firmware::identify(&payload, model.into()) else {
         return Ok(None);
     };
+    device.model_number = model_number;
     let mut hash = Sha256::new();
     hash.update(root.as_os_str().as_encoded_bytes());
     hash.update(sysinfo);
@@ -232,7 +241,10 @@ pub(super) fn read_mounts(
             Some(Snapshot {
                 installed,
                 unrecognized,
-                games: super::games::inventory(&m.root).map_err(|e| e.to_string())?,
+                games: super::games::inventory(&m.root, super::games::Kind::Game)
+                    .map_err(|e| e.to_string())?,
+                apps: super::games::inventory(&m.root, super::games::Kind::App)
+                    .map_err(|e| e.to_string())?,
                 token: m.token,
                 device: m.device,
             })
@@ -240,4 +252,30 @@ pub(super) fn read_mounts(
         None => None,
     };
     Ok(Some(DeviceRead { mounts, snapshot }))
+}
+
+#[cfg(test)]
+#[test]
+fn classic_model_preserves_the_finish_identifier() {
+    let mut sysinfo = [0; 0x120];
+    sysinfo[..4].copy_from_slice(b"IsyS");
+    for (number, generation) in [
+        ("MC297", "7G"),
+        ("MC293", "7G"),
+        ("MB565", "6.5G"),
+        ("MB562", "6.5G"),
+        ("MB029", "6G"),
+        ("MB145", "6G"),
+        ("MB147", "6G"),
+        ("MB150", "6G"),
+    ] {
+        sysinfo[0x98..0x9d].copy_from_slice(number.as_bytes());
+        let (model, code) = classic_model(&sysinfo);
+        assert_eq!(model, format!("iPod classic {generation}"));
+        assert_eq!(code.as_deref(), Some(number));
+    }
+    sysinfo[0x98..0xa0].copy_from_slice(b"PC293LL/");
+    assert_eq!(classic_model(&sysinfo).1.as_deref(), Some("MC293"));
+    sysinfo[0] = 0;
+    assert_eq!(classic_model(&sysinfo), ("iPod classic", None));
 }

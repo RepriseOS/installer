@@ -1,16 +1,11 @@
-import React from "react";
+import { useEffect, useRef } from "react";
 
-const useHeadingFocus = (focusOnMount = true) => {
-  const headingRef = React.useRef<HTMLHeadingElement>(null);
-  const focusHeading = React.useCallback(() => {
-    headingRef.current?.focus({ preventScroll: true });
-  }, []);
+export function useHeadingFocus(ready = true) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
-  React.useEffect(() => {
-    if (focusOnMount) focusHeading();
-  }, [focusOnMount, focusHeading]);
+  useEffect(() => {
+    if (ready) headingRef.current?.focus({ preventScroll: true });
+  }, [ready]);
 
-  return { headingRef, focusHeading };
-};
-
-export { useHeadingFocus };
+  return headingRef;
+}

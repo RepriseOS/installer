@@ -16,8 +16,8 @@ import { errorDetail } from "./errors.ts";
 import { type ExtensionDevice, type InstalledExtension, mountedDevice } from "./extensionDevice.ts";
 import { appendSessionLog } from "./sessionLog.ts";
 
-export type StepStatus = "pending" | "checking" | "passed" | "failed";
-export interface OperationStep {
+type StepStatus = "pending" | "checking" | "passed" | "failed";
+interface OperationStep {
   label: string;
   status: StepStatus;
   detail?: string;
@@ -39,6 +39,7 @@ export interface ExtensionsState {
     status: "idle" | "loading" | "ready" | "absent" | "error";
     info: DeviceInfo | null;
     installed: InstalledExtension[];
+    apps?: { id: string; version: string }[];
     games?: { id: string; version: string }[];
     unrecognized?: string[];
     error?: string;
@@ -186,7 +187,7 @@ export function installedVersion(id: string, current = state) {
   return activeCopy(id, current)?.version;
 }
 
-export interface EntryStatus {
+interface EntryStatus {
   installed?: string;
   updateAvailable: boolean;
   /** The catalog version on this iPod. */
@@ -389,28 +390,32 @@ export async function removeExtension(id: string) {
   }
 }
 
-export async function changeGame(
+export async function changeHomebrew(
+  type: "app" | "game",
   id: string,
   download?: { version: string; url: string; size: number; sha256: string },
 ) {
   const token = state.device.info?.token;
   if (!token || operationRunning()) return;
-  const installed = state.device.games?.some((game) => game.id === id);
+  const copies = type === "app" ? state.device.apps : state.device.games;
+  const installed = copies?.some((item) => item.id === id);
   const kind = download ? (installed ? "update" : "install") : "remove";
-  await runSteps("game/" + id, kind, [
+  await runSteps(`${type}/${id}`, kind, [
     {
-      label: download ? "Download, verify and install game" : "Remove game",
+      label: download ? `Download, verify and install ${type}` : `Remove ${type}`,
       run: async () => {
-        if (download) await invoke("install_game", { token, game: { ...download, id } });
-        else await invoke("remove_game", { token, id });
+        if (download)
+          await invoke("install_game", { token, kind: type, game: { ...download, id } });
+        else await invoke("remove_game", { token, kind: type, id });
       },
     },
   ]);
 }
 
-export async function updateAll() {
+export async function updateAll(ids?: string[]) {
   const token = state.device.info?.token;
   for (const entry of availableUpdates()) {
+    if (ids && !ids.includes(entry.id)) continue;
     if (state.device.info?.token !== token) break;
     await installExtension(entry.id);
     if (state.operations[entry.id]?.status === "failed") return;
@@ -483,6 +488,7 @@ async function refreshDevice(signal?: AbortSignal) {
             info: snapshot.device,
             installed: snapshot.installed,
             games: snapshot.games,
+            apps: snapshot.apps,
             unrecognized: snapshot.unrecognized,
           }
         : { status: "absent", info: null, installed: [] },

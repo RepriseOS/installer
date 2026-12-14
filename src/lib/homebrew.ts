@@ -1,11 +1,11 @@
 import React from "react";
 import type { CatalogFile } from "./catalog";
 
-export const homebrewCatalogUrl =
+const homebrewCatalogUrl =
   (import.meta.env?.VITE_HOMEBREW_CATALOG_URL as string | undefined) ||
   "https://raw.githubusercontent.com/RepriseOS/homebrew/catalog/catalog-v1.json";
 
-export const gamesFolder = "/Reprise/Games/";
+export const homebrewFolders = { app: "/Reprise/Apps/", game: "/Reprise/Games/" };
 
 export interface HomebrewEntry {
   id: string;
@@ -23,7 +23,7 @@ export interface HomebrewEntry {
   screenshots: string[];
 }
 
-export function parseHomebrewCatalog(document: unknown): HomebrewEntry[] {
+function parseHomebrewCatalog(document: unknown): HomebrewEntry[] {
   const catalog = document as { schema?: unknown; entries?: unknown };
   if (catalog?.schema !== 1 || !Array.isArray(catalog.entries)) {
     throw new Error(`Unsupported homebrew catalog (schema ${String(catalog?.schema)}).`);
@@ -44,7 +44,8 @@ let cached: Promise<HomebrewEntry[]> | null = null;
 function loadHomebrew(reload = false) {
   if (!cached || reload) {
     cached = fetch(homebrewCatalogUrl, { cache: "no-cache" }).then(async (response) => {
-      if (!response.ok) throw new Error(`The games catalog is unavailable (${response.status}).`);
+      if (!response.ok)
+        throw new Error(`The apps and games catalog is unavailable (${response.status}).`);
       return parseHomebrewCatalog(await response.json());
     });
     cached.catch(() => {
@@ -54,10 +55,11 @@ function loadHomebrew(reload = false) {
   return cached;
 }
 
-export function useHomebrewCatalog() {
+export function useHomebrewCatalog(enabled: boolean) {
   const [state, setState] = React.useState<HomebrewState>({ status: "loading" });
   const [attempt, setAttempt] = React.useState(0);
   React.useEffect(() => {
+    if (!enabled) return;
     let live = true;
     setState({ status: "loading" });
     loadHomebrew(attempt > 0).then(
@@ -72,6 +74,6 @@ export function useHomebrewCatalog() {
     return () => {
       live = false;
     };
-  }, [attempt]);
+  }, [attempt, enabled]);
   return { state, reload: () => setAttempt((value) => value + 1) };
 }

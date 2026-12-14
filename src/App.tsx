@@ -4,16 +4,17 @@ import { AboutScreen } from "./components/AboutScreen";
 import { DeviceChecksScreen } from "./components/DeviceChecksScreen";
 import { DfuScreen } from "./components/DfuScreen";
 import { DisclaimerScreen } from "./components/DisclaimerScreen";
-import { ExtensionsScreen } from "./components/extensions/ExtensionsScreen";
 import { FirmwareScreen } from "./components/FirmwareScreen";
 import { InstallationScreen } from "./components/InstallationScreen";
-import { InstallerUpdates } from "./components/InstallerUpdates";
+import { InstallerUpdate } from "./components/InstallerUpdate";
 import { MainScreen } from "./components/MainScreen";
 import { SuccessScreen } from "./components/SuccessScreen";
 import { UninstallScreen } from "./components/UninstallScreen";
 import { UsbPermissionsScreen } from "./components/UsbPermissionsScreen";
 import { DebugLog } from "./components/ui/DebugLog";
-import { ExternalLink } from "./components/ui/ExternalLink";
+import { Sheet } from "./components/ui/Sheet";
+import { SupportLink } from "./components/ui/SupportLink";
+import { cn } from "./lib/cn";
 import { setMacDfuGuardWanted, startDeviceChecks } from "./lib/deviceChecks";
 import { errorDetail } from "./lib/errors";
 import type { FirmwareInfo } from "./lib/firmware";
@@ -33,8 +34,7 @@ export type Screen =
   | "checks"
   | "installation"
   | "success"
-  | "extensions"
-  | "about";
+  | "extensions";
 
 type Mode = "install" | "uninstall";
 
@@ -44,15 +44,21 @@ interface AppProps {
     mode?: Mode;
     keepFiles?: boolean;
     firmware: FirmwareInfo | null;
-    packageDigest: string;
+    preparedPackage: PackageInfo;
     localPackage?: PackageInfo;
   };
 }
+
+const ExtensionsScreen = React.lazy(async () => {
+  const { ExtensionsScreen } = await import("./components/extensions/ExtensionsScreen");
+  return { default: ExtensionsScreen };
+});
 
 const disclaimerKey = "disclaimerAcknowledged";
 
 const App: React.FC<AppProps> = ({ initial }) => {
   const updater = React.useSyncExternalStore(subscribeToUpdates, getUpdateState);
+  const updating = updateIsBusy(updater.status);
   const [screen, setScreen] = React.useState<Screen>(initial?.screen ?? "main");
   const [disclaimerAcknowledged, setDisclaimerAcknowledged] = React.useState(() => {
     if (initial) return false;
@@ -66,181 +72,241 @@ const App: React.FC<AppProps> = ({ initial }) => {
   const [localPackage, setLocalPackage] = React.useState<PackageInfo | null>(
     initial?.localPackage ?? null,
   );
-  const [packageDigest, setPackageDigest] = React.useState(initial?.packageDigest ?? "");
+  const [preparedPackage, setPreparedPackage] = React.useState(initial?.preparedPackage ?? null);
   const [mode, setMode] = React.useState<Mode>(initial?.mode ?? "install");
   const [keepFiles, setKeepFiles] = React.useState(initial?.keepFiles ?? false);
   const reducedMotion = useReducedMotion();
-  const scrollRef = React.useRef<HTMLElement>(null);
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const [about, setAbout] = React.useState(false);
 
   // Where Back and Change firmware return to: the screen that prepared the package.
   const packageScreen: Screen = mode === "uninstall" ? "uninstall" : "firmware";
-  const begin = () => {
-    if (!packageDigest) return;
-    if (mode === "uninstall") startUninstall(packageDigest, keepFiles);
-    else if (firmware) startInstallation(firmware, packageDigest);
+
+  function showMain() {
+    setScreen("main");
+  }
+
+  function packageReady(selected: PackageInfo) {
+    setPreparedPackage(selected);
+    setScreen("permissions");
+  }
+
+  function begin() {
+    if (!preparedPackage?.digest) return;
+    if (mode === "uninstall") startUninstall(preparedPackage.digest, keepFiles);
+    else if (firmware) startInstallation(firmware, preparedPackage.digest);
     else return;
     setScreen("installation");
-  };
+  }
 
   // DFU polling starts the guard; it ends once the flow leaves the iPod. A
   // layout effect runs before the DFU screen's first poll.
-  const usesDfu = (["dfu", "checks", "installation"] as Screen[]).includes(screen);
+  const usesDfu = screen === "dfu" || screen === "checks" || screen === "installation";
   React.useLayoutEffect(() => {
     setMacDfuGuardWanted(usesDfu).catch((error) =>
       appendSessionLog(`macOS DFU guard: ${errorDetail(error)}`),
     );
   }, [usesDfu]);
 
-  return (
-    <main
-      ref={scrollRef}
-      className="app-surface h-full overflow-x-hidden overflow-y-auto overscroll-none"
-    >
-      <div
-        className={`flex min-h-full flex-col items-center px-6 sm:px-12 ${screen === "dfu" ? "py-8" : "py-14"}`}
-      >
-        <AnimatePresence mode="wait" onExitComplete={() => scrollRef.current?.scrollTo({ top: 0 })}>
-          <motion.div
-            key={screen}
-            className={
-              screen === "extensions"
-                ? "mb-auto w-full shrink-0"
-                : "my-auto w-full max-w-160 shrink-0"
+  function renderScreen(): React.ReactElement {
+    switch (screen) {
+      case "main":
+        return (
+          <MainScreen
+            installDisabled={updating}
+            onManageExtensions={() => {
+              appendSessionLog("Extension management opened.");
+              setScreen("extensions");
+            }}
+            onInstall={() => {
+              appendSessionLog("New setup started.");
+              setMode("install");
+              setFirmware(null);
+              setLocalPackage(null);
+              setPreparedPackage(null);
+              setScreen(disclaimerAcknowledged ? "firmware" : "disclaimer");
+            }}
+            onUninstall={() => {
+              appendSessionLog("Uninstall setup started.");
+              setMode("uninstall");
+              setKeepFiles(false);
+              setLocalPackage(null);
+              setPreparedPackage(null);
+              setScreen("uninstall");
+            }}
+          />
+        );
+      case "disclaimer":
+        return (
+          <DisclaimerScreen
+            onContinue={() => {
+              setDisclaimerAcknowledged(true);
+              if (!initial) {
+                try {
+                  localStorage.setItem(disclaimerKey, "true");
+                } catch {
+                  appendSessionLog("Could only remember the warning for this session.");
+                }
+              }
+              appendSessionLog("Installation disclaimer acknowledged.");
+              setScreen("firmware");
+            }}
+            onQuit={showMain}
+          />
+        );
+      case "firmware":
+        return (
+          <FirmwareScreen
+            file={firmware}
+            localPackage={localPackage}
+            onSelectPackage={setLocalPackage}
+            onSelect={(file) => {
+              setFirmware(file);
+              if (file) {
+                appendSessionLog(`Firmware validated: ${file.filename} (${file.version}).`);
+              }
+            }}
+            onContinue={packageReady}
+            onBack={showMain}
+          />
+        );
+      case "uninstall":
+        return (
+          <UninstallScreen
+            localPackage={localPackage}
+            onSelectPackage={setLocalPackage}
+            keepFiles={keepFiles}
+            onKeepFiles={setKeepFiles}
+            onContinue={packageReady}
+            onBack={showMain}
+          />
+        );
+      case "permissions":
+        return (
+          <UsbPermissionsScreen
+            onContinue={() => {
+              appendSessionLog("Waiting for DFU connection.");
+              setScreen("dfu");
+            }}
+            onBack={() => setScreen(packageScreen)}
+          />
+        );
+      case "dfu":
+        return (
+          <DfuScreen
+            onBack={() => setScreen(packageScreen)}
+            onContinue={(device) => {
+              startDeviceChecks(device);
+              setScreen("checks");
+            }}
+          />
+        );
+      case "checks":
+        return (
+          <DeviceChecksScreen
+            version={preparedPackage?.version}
+            keepFiles={keepFiles}
+            onContinue={begin}
+            uninstall={mode === "uninstall"}
+            onBack={() => setScreen("dfu")}
+            onChangeFirmware={() => {
+              setPreparedPackage(null);
+              setScreen(packageScreen);
+            }}
+          />
+        );
+      case "installation":
+        return (
+          <InstallationScreen
+            onComplete={() => setScreen("success")}
+            onRetry={begin}
+            onBack={showMain}
+          />
+        );
+      case "extensions":
+        return (
+          <React.Suspense
+            fallback={
+              <p role="status" className="p-6 text-center text-sm text-body">
+                Loading catalog…
+              </p>
             }
-            initial={{ opacity: 0, y: reducedMotion || screen === "dfu" ? 0 : 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: reducedMotion ? 0 : -8 }}
-            transition={{ duration: 0.25 }}
           >
-            {screen === "main" ? (
-              <MainScreen
-                updates={<InstallerUpdates />}
-                installDisabled={updateIsBusy(updater.status)}
-                onManageExtensions={() => {
-                  appendSessionLog("Extension management opened.");
-                  setScreen("extensions");
-                }}
-                onAbout={() => setScreen("about")}
-                onInstall={() => {
-                  appendSessionLog("New setup started.");
-                  setMode("install");
-                  setFirmware(null);
-                  setLocalPackage(null);
-                  setPackageDigest("");
-                  setScreen(disclaimerAcknowledged ? "firmware" : "disclaimer");
-                }}
-                onUninstall={() => {
-                  appendSessionLog("Uninstall setup started.");
-                  setMode("uninstall");
-                  setKeepFiles(false);
-                  setLocalPackage(null);
-                  setPackageDigest("");
-                  setScreen("uninstall");
-                }}
-              />
-            ) : screen === "disclaimer" ? (
-              <DisclaimerScreen
-                onContinue={() => {
-                  setDisclaimerAcknowledged(true);
-                  if (!initial) {
-                    try {
-                      localStorage.setItem(disclaimerKey, "true");
-                    } catch {
-                      appendSessionLog("Could only remember the warning for this session.");
-                    }
-                  }
-                  appendSessionLog("Installation disclaimer acknowledged.");
-                  setScreen("firmware");
-                }}
-                onQuit={() => setScreen("main")}
-              />
-            ) : screen === "firmware" ? (
-              <FirmwareScreen
-                file={firmware}
-                localPackage={localPackage}
-                onSelectPackage={setLocalPackage}
-                onSelect={(file) => {
-                  setFirmware(file);
-                  if (file) {
-                    appendSessionLog(`Firmware validated: ${file.filename} (${file.version}).`);
-                  }
-                }}
-                onContinue={(digest) => {
-                  setPackageDigest(digest);
-                  setScreen("permissions");
-                }}
-                onBack={() => setScreen("main")}
-              />
-            ) : screen === "uninstall" ? (
-              <UninstallScreen
-                localPackage={localPackage}
-                onSelectPackage={setLocalPackage}
-                keepFiles={keepFiles}
-                onKeepFiles={setKeepFiles}
-                onContinue={(digest) => {
-                  setPackageDigest(digest);
-                  setScreen("permissions");
-                }}
-                onBack={() => setScreen("main")}
-              />
-            ) : screen === "permissions" ? (
-              <UsbPermissionsScreen
-                onContinue={() => {
-                  appendSessionLog("Waiting for DFU connection.");
-                  setScreen("dfu");
-                }}
-                onBack={() => setScreen(packageScreen)}
-              />
-            ) : screen === "dfu" ? (
-              <DfuScreen
-                onContinue={(device) => {
-                  startDeviceChecks(device);
-                  setScreen("checks");
-                }}
-              />
-            ) : screen === "checks" ? (
-              <DeviceChecksScreen
-                onContinue={begin}
-                uninstall={mode === "uninstall"}
-                onBack={() => setScreen("dfu")}
-                onChangeFirmware={() => {
-                  setPackageDigest("");
-                  setScreen(packageScreen);
-                }}
-              />
-            ) : screen === "installation" ? (
-              <InstallationScreen
-                onComplete={() => setScreen("success")}
-                onRetry={begin}
-                onBack={() => setScreen("main")}
-              />
-            ) : screen === "extensions" ? (
-              <ExtensionsScreen onBack={() => setScreen("main")} />
-            ) : screen === "about" ? (
-              <AboutScreen onBack={() => setScreen("main")} />
-            ) : (
-              <SuccessScreen onDone={() => setScreen("main")} />
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-      <ExternalLink
-        href="https://ko-fi.com/lgreitis"
-        className="absolute bottom-4 left-4 rounded text-xs text-muted no-underline hover:underline"
+            <ExtensionsScreen onBack={showMain} />
+          </React.Suspense>
+        );
+      case "success":
+        return <SuccessScreen onDone={showMain} />;
+    }
+  }
+
+  return (
+    <main className="app-surface relative flex h-full min-h-0 flex-col overflow-clip">
+      <div
+        ref={scrollRef}
+        className={cn(
+          "min-h-0 flex-1 overscroll-none",
+          screen === "extensions" ? "overflow-clip" : "overflow-x-hidden overflow-y-auto",
+        )}
       >
-        <span aria-hidden="true" className="text-red-500">
-          ♥
-        </span>{" "}
-        Support on Ko-fi
-      </ExternalLink>
-      {screen !== "extensions" && <DebugLog />}
-      {import.meta.env.DEV && !initial && screen === "main" && !updateIsBusy(updater.status) && (
-        <a
-          href="?dev-panel"
-          className="fixed right-3 bottom-3 rounded border border-black/20 bg-white px-3 py-2 text-xs text-black"
-        >
-          Dev panel
-        </a>
+        <div className="flex h-full flex-col items-center">
+          <AnimatePresence
+            mode="wait"
+            onExitComplete={() => scrollRef.current?.scrollTo({ top: 0 })}
+          >
+            <motion.div
+              key={screen}
+              className={cn(
+                "w-full shrink-0",
+                screen === "extensions" ? "h-full" : "my-auto",
+                screen === "main" && "px-6 py-10",
+                screen !== "main" && screen !== "extensions" && "mx-auto max-w-[46rem] px-8 py-6",
+              )}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reducedMotion ? 0 : 0.16 }}
+            >
+              {renderScreen()}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+      <footer className="app-footer">
+        <DebugLog />
+        <div className="justify-self-center">
+          {screen === "main" && (
+            <InstallerUpdate state={updater} preview={import.meta.env.DEV && !!initial} />
+          )}
+        </div>
+        <div className="flex items-center gap-3 justify-self-end lg:gap-5">
+          {import.meta.env.DEV && !initial && screen === "main" && !updating && (
+            <a className="footer-link" href="?dev-panel">
+              Dev panel
+            </a>
+          )}
+          {screen === "main" && (
+            <span className="flex text-body">
+              <SupportLink />
+            </span>
+          )}
+          <button
+            type="button"
+            className="footer-link"
+            onClick={() => setAbout(true)}
+            disabled={updating}
+          >
+            <span className="info-mark" aria-hidden="true">
+              i
+            </span>
+            About
+          </button>
+        </div>
+      </footer>
+      {about && (
+        <Sheet label="About RepriseOS Installer" onDismiss={() => setAbout(false)}>
+          {(close) => <AboutScreen onBack={close} />}
+        </Sheet>
       )}
     </main>
   );

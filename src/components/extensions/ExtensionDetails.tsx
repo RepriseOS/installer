@@ -18,8 +18,8 @@ import {
 import { Button } from "../ui/Button";
 import { ExtensionIcon } from "../ui/ExtensionIcon";
 import { ExternalLink } from "../ui/ExternalLink";
+import { CatalogDetails } from "./CatalogItem";
 import { useExtensionOperation } from "./OperationStatus";
-import { ScreenshotCarousel } from "./ScreenshotCarousel";
 import { StabilityChip } from "./StabilityChip";
 
 interface IExtensionDetailsProps {
@@ -64,18 +64,18 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
       year: "numeric",
     });
 
+  const screenshots = entry.screenshots.filter(isScreenCapture);
   return (
-    <article className="text-left" aria-labelledby="extension-title">
-      <div className="flex flex-wrap items-center gap-5">
-        <ExtensionIcon entry={entry} size={72} />
-        <div className="min-w-55 flex-1">
-          <h2
-            id="extension-title"
-            className="flex flex-wrap items-center gap-3 text-[32px] leading-tight font-bold tracking-[-0.045em]"
-          >
-            {entry.name}
-            {entry.stability && <StabilityChip stability={entry.stability} />}
-          </h2>
+    <CatalogDetails
+      artwork={<ExtensionIcon entry={entry} size={72} />}
+      title={
+        <>
+          {entry.name}
+          {entry.stability && <StabilityChip stability={entry.stability} />}
+        </>
+      }
+      metadata={
+        <>
           <p className="mt-1 text-[13px] text-body">
             by{" "}
             {entry.author_handle ? (
@@ -88,12 +88,15 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
             · Version {entry.version}
           </p>
           {entry.note && <p className="mt-0.5 text-[12px] text-body">{entry.note}</p>}
-        </div>
-        <div className="flex flex-col items-end gap-2">
+        </>
+      }
+      actions={
+        <div className="flex max-w-65 flex-col items-end gap-2 text-right">
           {!indicator && (
             <div className="flex gap-2">
               {status.installed && (
                 <Button.Root
+                  size="compact"
                   disabled={busy || !deviceReady}
                   onClick={() => void removeExtension(entry.id)}
                 >
@@ -102,6 +105,8 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
               )}
               {(!status.installed || status.updateAvailable || status.canReplace) && (
                 <Button.Root
+                  size="compact"
+                  intent="primary"
                   disabled={busy || !deviceReady || !compatible}
                   onClick={() => void installExtension(entry.id)}
                 >
@@ -112,96 +117,86 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
           )}
           {indicator ?? <p className="text-[12px] text-body">{note}</p>}
         </div>
-      </div>
+      }
+      screenshots={screenshots}
+      links={
+        <>
+          <ExternalLink href={sourceUrl(entry)}>{entry.repo}</ExternalLink>
+          <ExternalLink
+            href={`https://github.com/RepriseOS/repriseos-extensions/issues/new?title=${encodeURIComponent(`${entry.name} ${entry.version}: `)}`}
+          >
+            Report a problem
+          </ExternalLink>
+        </>
+      }
+    >
       {steps}
-
-      <div className="mt-8 flex flex-wrap gap-8">
-        <div className="min-w-0 flex-[999_1_360px]">
-          <p className="text-[15px] leading-[1.85] text-body">{entry.description}</p>
-          <p className="mt-3 text-[13px] leading-[1.85] text-body">{entry.details}</p>
-          {/* iPod screen captures go in the framed carousel; other images sit inline with the text. */}
-          {entry.screenshots
-            .filter((shot) => !isScreenCapture(shot))
-            .map((shot) => (
-              <img
-                key={shot.url}
-                className="mt-6 block h-auto w-full rounded-lg shadow-[0_2px_12px_#29241c33]"
-                src={shot.url}
-                alt={shot.alt}
-                width={shot.width}
-                height={shot.height}
-              />
-            ))}
-          <ScreenshotCarousel
-            key={entry.id}
-            screenshots={entry.screenshots.filter(isScreenCapture)}
+      <p className="text-[15px] leading-[1.85] text-body">{entry.description}</p>
+      <p className="mt-3 text-[13px] leading-[1.85] text-body">{entry.details}</p>
+      {/* iPod screen captures go in the framed carousel; other images sit inline with the text. */}
+      {entry.screenshots
+        .filter((shot) => !isScreenCapture(shot))
+        .map((shot) => (
+          <img
+            key={shot.url}
+            className="mt-6 block h-auto w-full rounded-lg shadow-[0_2px_12px_#29241c33]"
+            src={shot.url}
+            alt={shot.alt}
+            width={shot.width}
+            height={shot.height}
           />
-        </div>
-        <aside className="min-w-0 flex-[1_1_240px]">
-          <dl className="installer-well grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-lg p-4 text-[12px]">
-            <dt className="text-body">Category</dt>
-            <dd>{categoryLabels[categoryOf(entry.category)]}</dd>
-            {entry.min_repriseos && (
-              <>
-                <dt className="text-body">Works with</dt>
-                <dd>RepriseOS {entry.min_repriseos} or later</dd>
-              </>
-            )}
-            {entry.models?.length ? (
-              <>
-                <dt className="text-body">iPods</dt>
-                <dd>{entry.models.join(", ")}</dd>
-              </>
-            ) : null}
-            {requires.length > 0 && (
-              <>
-                <dt className="text-body">Requires</dt>
-                <dd className="flex flex-wrap gap-x-1.5">
-                  {requires.map((library, index) => (
-                    <span key={library.id}>
-                      <button
-                        type="button"
-                        className="cursor-pointer rounded-sm underline decoration-[#b9b5ae] underline-offset-4 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus/50"
-                        onClick={() => onOpen(library.id)}
-                      >
-                        {library.name}
-                      </button>
-                      {index < requires.length - 1 && ","}
-                    </span>
-                  ))}
-                </dd>
-              </>
-            )}
-            <dt className="text-body">Size</dt>
-            <dd>{formatSize(entry.package.size)}</dd>
-            <dt className="text-body">Installs to</dt>
-            <dd className="font-mono text-[11.5px] break-all">{extensionFolder}</dd>
-            <dt className="text-body">Source</dt>
-            <dd className="break-all">
-              <ExternalLink href={sourceUrl(entry)}>{entry.repo}</ExternalLink>
+        ))}
+      <dl className="detail-facts">
+        <dt>Category</dt>
+        <dd>{categoryLabels[categoryOf(entry.category)]}</dd>
+        {entry.min_repriseos && (
+          <>
+            <dt>Works with</dt>
+            <dd>RepriseOS {entry.min_repriseos} or later</dd>
+          </>
+        )}
+        {entry.models?.length ? (
+          <>
+            <dt>iPods</dt>
+            <dd>{entry.models.join(", ")}</dd>
+          </>
+        ) : null}
+        {requires.length > 0 && (
+          <>
+            <dt>Requires</dt>
+            <dd className="flex flex-wrap gap-x-1.5">
+              {requires.map((library, index) => (
+                <span key={library.id}>
+                  <button
+                    type="button"
+                    className="cursor-pointer rounded-sm underline decoration-current/50 text-focus underline-offset-4 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus/50"
+                    onClick={() => onOpen(library.id)}
+                  >
+                    {library.name}
+                  </button>
+                  {index < requires.length - 1 && ","}
+                </span>
+              ))}
             </dd>
-            {entry.release && (
-              <>
-                <dt className="text-body">Release</dt>
-                <dd>
-                  <ExternalLink href={entry.release.url}>{entry.release.tag}</ExternalLink>
-                  {released && <span className="text-body"> · {released}</span>}
-                </dd>
-              </>
-            )}
-            <dt className="text-body">License</dt>
-            <dd>{entry.license}</dd>
-          </dl>
-          <p className="mt-3 text-[12px] leading-[1.8] text-body">
-            <ExternalLink
-              href={`https://github.com/RepriseOS/repriseos-extensions/issues/new?title=${encodeURIComponent(`${entry.name} ${entry.version}: `)}`}
-            >
-              Report a problem
-            </ExternalLink>
-          </p>
-        </aside>
-      </div>
-    </article>
+          </>
+        )}
+        <dt>Size</dt>
+        <dd>{formatSize(entry.package.size)}</dd>
+        <dt>Installs to</dt>
+        <dd className="font-mono text-[11.5px] break-all">{extensionFolder}</dd>
+        {entry.release && (
+          <>
+            <dt>Release</dt>
+            <dd>
+              <ExternalLink href={entry.release.url}>{entry.release.tag}</ExternalLink>
+              {released && <span className="text-body"> · {released}</span>}
+            </dd>
+          </>
+        )}
+        <dt>License</dt>
+        <dd>{entry.license}</dd>
+      </dl>
+    </CatalogDetails>
   );
 };
 

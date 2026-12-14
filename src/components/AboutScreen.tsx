@@ -1,9 +1,10 @@
 import React from "react";
-import { useHeadingFocus } from "../hooks/useHeadingFocus";
+import installerIcon from "../../src-tauri/icons/128x128@2x.png";
 import { type AboutInfo, fetchAbout } from "../lib/about";
 import { errorDetail } from "../lib/errors";
 import { Button } from "./ui/Button";
 import { InstallerScreen } from "./ui/InstallerScreen";
+import { SupportLink } from "./ui/SupportLink";
 
 function LicenseText({ title, text }: { title: string; text: string }) {
   return (
@@ -27,7 +28,6 @@ interface IAboutScreenProps {
 }
 
 const AboutScreen: React.FC<IAboutScreenProps> = ({ onBack }) => {
-  const { headingRef } = useHeadingFocus();
   const [info, setInfo] = React.useState<AboutInfo | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -47,21 +47,31 @@ const AboutScreen: React.FC<IAboutScreenProps> = ({ onBack }) => {
 
   return (
     <InstallerScreen.Root aria-labelledby="about-title">
-      <InstallerScreen.Title id="about-title" ref={headingRef} tabIndex={-1}>
+      <img className="mx-auto mb-4 size-20" src={installerIcon} alt="" />
+      <InstallerScreen.Title
+        className="text-[22px] font-medium tracking-tight sm:text-[22px]"
+        id="about-title"
+      >
         RepriseOS Installer
       </InstallerScreen.Title>
-      <InstallerScreen.Description>
+      <InstallerScreen.Description className="mt-1 text-[13px] sm:text-[13px]">
         {info ? `Version ${info.version}` : (error ?? "Loading…")}
       </InstallerScreen.Description>
       {info && (
         <div className="mx-auto mt-7 max-w-135 space-y-3 text-left">
           <LicenseText title="GNU General Public License v3.0" text={info.license} />
-          <LicenseText title="Third-party licences" text={info.third_party} />
+          <LicenseText
+            title="Third-party licences"
+            text={`iPod classic artwork and model mapping from iOpenPod (33ccaa15).\n\n${info.third_party}`}
+          />
         </div>
       )}
-      <InstallerScreen.Actions>
-        <Button.Root onClick={onBack}>
-          <Button.Label>Back</Button.Label>
+      <div className="mt-6 border-t border-line pt-4 text-[13px] text-focus">
+        <SupportLink />
+      </div>
+      <InstallerScreen.Actions className="mt-5">
+        <Button.Root size="compact" intent="primary" onClick={onBack}>
+          <Button.Label>Done</Button.Label>
         </Button.Root>
       </InstallerScreen.Actions>
     </InstallerScreen.Root>
