@@ -11,6 +11,7 @@ import {
   parseCatalog,
   searchCatalog,
 } from "../src/lib/catalog.ts";
+import { mountedDevice } from "../src/lib/extensionDevice.ts";
 import {
   availableUpdates,
   changeGame,
@@ -295,6 +296,9 @@ test("a firmware with an SDK floor refuses older builds and offers rebuilt relea
   const dsp = entries.find((item) => item.id === "dsp");
   assert.equal(entryStatus(dsp).compatibility.summary, "Older build");
   assert.equal(entryStatus(dsp).canReplace, false);
+  const repacked = { ...dsp, sdk: "1.86" };
+  assert.equal(checkCompatibility(repacked, floor).compatible, true);
+  assert.equal(checkCompatibility({ ...repacked, blocked: true }, floor).compatible, false);
   // Catalog builds that predate the floor are neither installable nor updates.
   assert.deepEqual(
     availableUpdates().map((item) => item.id),
@@ -576,4 +580,39 @@ test("game changes preserve the pending extension restart state", async (t) => {
   await changeGame("bounce");
   assert.equal(getExtensionsState().operations["game/bounce"].status, "done");
   assert.equal(getExtensionsState().restartNeeded, true);
+});
+
+test("mounted catalog follows device changes and protects custom installs", async (t) => {
+  const previous = globalThis.window;
+  const tauri = globalThis.isTauri;
+  globalThis.window = { crypto: globalThis.crypto };
+  globalThis.isTauri = true;
+  t.after(() => {
+    globalThis.window = previous;
+    globalThis.isTauri = tauri;
+  });
+  let token = "first";
+  const seen = [];
+  mockIPC((command, args) => {
+    if (command === "read_extension_device") {
+      const installed = [{ ...document.extensions[0], version: "0.0.1", sha256: token }];
+      return { mounts: token, snapshot: { token, device: { ...device }, installed } };
+    }
+    assert.equal(command, "extension_catalog");
+    assert.equal(args.device.token, token);
+    assert.deepEqual(args.installed, [{ id: "balance", sha256: token }]);
+    seen.push(token);
+    const balance = entry("balance", { sdk: "1.82", custom: token === "first" });
+    return { schema_version: 1, extensions: [balance] };
+  });
+  configureExtensions({ device: mountedDevice, fetch: () => assert.fail("unexpected v1 fetch") });
+  await loadExtensions();
+  assert.deepEqual(availableUpdates(), []);
+  token = "second";
+  await checkExtensionMounts(new AbortController().signal);
+  assert.deepEqual(seen, ["first", "second"]);
+  assert.deepEqual(
+    availableUpdates().map((entry) => entry.id),
+    ["balance"],
+  );
 });

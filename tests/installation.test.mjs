@@ -34,6 +34,8 @@ test("starts once, forwards selected hashes, and waits for backend completion", 
   startInstallation(firmware, "package-hash");
   assert.equal(calls, 1);
   for (const [stage, detail] of [
+    ["resolveExtensions", "Checking extension updates"],
+    ["downloadExtensions", "Downloading and verifying equalizer 0.2.1"],
     ["backup", "Reading boot firmware"],
     ["backup", "Verifying boot firmware backup"],
     ["decrypt", "Preparing Apple firmware"],
@@ -200,6 +202,12 @@ test("failure message says what happened, what changed and how to go on", () => 
   const message = (fields) => failureMessage(failure(fields));
   const retry = (cause, next) => ({ cause, next, retry: true });
   const stop = (cause, next = null) => ({ cause, next, retry: false });
+  for (const stage of ["resolveExtensions", "downloadExtensions"]) {
+    assert.deepEqual(
+      message({ stage, error: "Cannot verify extensions" }),
+      stop("Cannot verify extensions. Nothing on it was changed."),
+    );
+  }
   assert.deepEqual(
     message({ error: "Upload helper failed (code -326, errno 0)" }),
     stop(

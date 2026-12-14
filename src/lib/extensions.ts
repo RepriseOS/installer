@@ -1,4 +1,4 @@
-import { invoke } from "./backend.ts";
+import { backendAvailable, invoke } from "./backend.ts";
 import {
   type CatalogEntry,
   type Compatibility,
@@ -9,6 +9,8 @@ import {
   extensionFolder,
   fetchCatalog,
   installOrder,
+  parseCatalog,
+  catalogUrl as standardCatalog,
 } from "./catalog.ts";
 import { errorDetail } from "./errors.ts";
 import { type ExtensionDevice, type InstalledExtension, mountedDevice } from "./extensionDevice.ts";
@@ -105,20 +107,35 @@ export async function loadExtensions() {
     catalog: { ...state.catalog, status: "loading", error: undefined },
     device: { ...state.device, status: "loading", error: undefined },
   });
-  await Promise.all([refreshCatalog(), refreshDevice()]);
+  await refreshDevice();
+  await refreshCatalog();
 }
 
-export async function refreshCatalog(signal?: AbortSignal) {
+export async function refreshCatalog(signal?: AbortSignal, cached = false) {
   const before = state.catalog;
   if (signal && (signal.aborted || before.status !== "ready" || operationRunning())) return;
   const { fetch: fetchImpl, catalogUrl } = services();
+  const native = services().device === mountedDevice && backendAvailable();
+  const snapshot = state.device;
+  const stale = () =>
+    signal?.aborted || state.catalog !== before || (native && state.device !== snapshot);
   try {
-    const entries = await fetchCatalog(fetchImpl, catalogUrl, signal);
-    if (signal?.aborted || state.catalog !== before) return;
+    const info = snapshot.info;
+    const document = native
+      ? await invoke<unknown>("extension_catalog", {
+          cached,
+          device: info?.api && info.firmwareId ? info : null,
+          installed: snapshot.installed.map(({ id, sha256 }) => ({ id, sha256: sha256 ?? "" })),
+        })
+      : null;
+    const entries = document
+      ? parseCatalog(document, standardCatalog)
+      : await fetchCatalog(fetchImpl, catalogUrl, signal);
+    if (stale()) return;
     if (!signal) appendSessionLog(`Extension catalog loaded: ${entries.length} entries.`);
     publish({ ...state, catalog: { status: "ready", entries } });
   } catch (error) {
-    if (signal?.aborted || state.catalog !== before) return;
+    if (stale()) return;
     const detail = errorDetail(error);
     appendSessionLog(`Extension catalog failed: ${detail}`);
     if (!signal) publish({ ...state, catalog: { ...before, status: "error", error: detail } });
@@ -195,6 +212,7 @@ export function entryStatus(entry: CatalogEntry, current = state): EntryStatus {
 
 export function availableUpdates(current = state) {
   return current.catalog.entries.filter((entry) => {
+    if (entry.custom) return false;
     const status = entryStatus(entry, current);
     const rebuild =
       status.canReplace &&
@@ -212,6 +230,13 @@ export function dismissOperation(id: string) {
   if (state.operations[id]?.status === "running") return;
   const { [id]: _, ...operations } = state.operations;
   publish({ ...state, operations });
+}
+
+async function refreshAfterOperation() {
+  await refreshDevice();
+  if (services().device === mountedDevice && state.catalog.entries.some((entry) => entry.sdk)) {
+    await refreshCatalog(undefined, true);
+  }
 }
 
 async function runSteps(
@@ -237,12 +262,12 @@ async function runSteps(
       view[index].status = "failed";
       const detail = errorDetail(error);
       appendSessionLog(`Extension ${kind} failed for ${id}: ${detail}`);
-      await refreshDevice();
+      await refreshAfterOperation();
       if (state.operations[id]) update("failed", detail);
       return false;
     }
   }
-  await refreshDevice();
+  await refreshAfterOperation();
   if (state.operations[id]) update("done");
   return true;
 }
@@ -286,6 +311,8 @@ export async function installExtension(id: string) {
       detail: `RepriseOS ${info.repriseos}`,
       run: async () => {
         for (const entry of order) {
+          if (entry.id !== id && entry.custom)
+            throw new Error(`Review the custom ${entry.name} library before replacing it.`);
           const result = checkCompatibility(entry, info);
           if (!result.compatible) throw new Error(`${entry.name}: ${result.reason}.`);
         }
@@ -295,7 +322,14 @@ export async function installExtension(id: string) {
       label: `Download and verify ${entry.name} ${entry.version}`,
       detail: entry.id === id ? undefined : "Required",
       run: async () => {
-        packages.set(entry.id, await downloadPackage(entry, fetchImpl));
+        const bytes =
+          entry.sdk && device === mountedDevice
+            ? await invoke<ArrayBuffer>("extension_asset", {
+                id: entry.id,
+                sha256: entry.package.sha256,
+              })
+            : await downloadPackage(entry, fetchImpl);
+        packages.set(entry.id, bytes);
       },
     })),
     {
@@ -413,8 +447,19 @@ export async function ejectAndReboot() {
 }
 
 export async function checkExtensionMounts(signal: AbortSignal) {
-  if (signal.aborted || operationRunning() || state.device.status === "loading") return;
+  if (
+    signal.aborted ||
+    operationRunning() ||
+    state.device.status === "loading" ||
+    state.catalog.status === "loading"
+  )
+    return;
+  const previous = state.device;
   await refreshDevice(signal);
+  if (!signal.aborted && state.device !== previous && services().device === mountedDevice) {
+    publish({ ...state, catalog: { status: "loading", entries: [] } });
+    await refreshCatalog();
+  }
 }
 
 async function refreshDevice(signal?: AbortSignal) {

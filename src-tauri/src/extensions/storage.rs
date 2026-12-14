@@ -248,6 +248,7 @@ pub(super) fn scan(root: &Path) -> Result<(Vec<Installed>, Vec<String>)> {
                 .map_err(|e| e.to_string())?;
             if let Ok(pkg) = parse(&bytes) {
                 files.push(Installed {
+                    sha256: format!("{:x}", Sha256::digest(&bytes)),
                     id: pkg.id,
                     name: pkg.name,
                     version: pkg.version,

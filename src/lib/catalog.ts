@@ -36,6 +36,9 @@ export interface CatalogEntry {
   license: string;
   category: Category;
   api: string;
+  sdk?: string;
+  blocked?: boolean;
+  custom?: boolean;
   requires: string[];
   firmware_id: string;
   repo: string;
@@ -126,7 +129,10 @@ export type Compatibility =
 
 /** Mirrors the firmware's package checks plus the listing's optional requirements. */
 export function checkCompatibility(
-  entry: Pick<CatalogEntry, "api" | "firmware_id" | "min_repriseos" | "models"> & { sdk?: string },
+  entry: Pick<CatalogEntry, "api" | "firmware_id" | "min_repriseos" | "models"> & {
+    sdk?: string;
+    blocked?: boolean;
+  },
   device: DeviceInfo,
 ): Compatibility {
   const development = device.repriseos === "Development";
@@ -169,12 +175,19 @@ export function checkCompatibility(
         : `Needs a newer RepriseOS (API ${entry.api})`,
     };
   }
-  // A catalog entry has no SDK field; the SDK that packed it is at least its api.
+  // Only v1 needs the minimum API as a conservative estimate of the build SDK.
   if (device.sdkFloor && compareVersions(entry.sdk ?? entry.api, device.sdkFloor) < 0) {
     return {
       compatible: false,
       summary: "Older build",
       reason: "Built for an older RepriseOS",
+    };
+  }
+  if (entry.blocked) {
+    return {
+      compatible: false,
+      summary: "Unavailable",
+      reason: "No release meets the dependencies and restrictions for this iPod",
     };
   }
   if (newerRelease) {

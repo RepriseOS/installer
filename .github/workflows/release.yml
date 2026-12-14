@@ -41,6 +41,7 @@ jobs:
         shell: bash
     env:
       CARGO_BUILD_JOBS: '8'
+      CATALOG_PUBLIC_KEY: ${{ vars.CATALOG_PUBLIC_KEY }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       APPLE_CERTIFICATE: ${{ startsWith(matrix.runner, 'macos-') && secrets.APPLE_CERTIFICATE || '' }}
@@ -54,6 +55,10 @@ jobs:
           persist-credentials: false
       - name: Check updater signing key
         run: |
+          if [[ -z "$CATALOG_PUBLIC_KEY" ]]; then
+            echo "::error::Set CATALOG_PUBLIC_KEY for the installer release."
+            exit 1
+          fi
           if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
             echo "::error::Set TAURI_SIGNING_PRIVATE_KEY in the installer-release environment."
             exit 1

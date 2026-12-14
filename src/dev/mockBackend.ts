@@ -150,6 +150,8 @@ export function createMockBackend(
           license: "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007",
           third_party: "Third-party software in the RepriseOS Installer desktop app.",
         };
+      case "extension_catalog":
+        return null;
       case "read_extension_device": {
         // The mount key only changes when the iPod comes or goes, as on the real backend.
         const mounted = scenario.extensions && !ejected;

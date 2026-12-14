@@ -1,3 +1,4 @@
+pub(crate) mod catalog;
 pub(crate) mod eject;
 pub(crate) mod firmware;
 pub(crate) mod games;
@@ -96,6 +97,7 @@ impl DeviceInfo {
 
 #[derive(Serialize, Debug)]
 pub struct Installed {
+    sha256: String,
     id: String,
     name: String,
     version: String,

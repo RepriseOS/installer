@@ -15,6 +15,7 @@ export interface InstalledExtension {
   firmware_id: string;
   /** The SDK that packed it. */
   sdk: string;
+  sha256?: string;
 }
 
 export interface DeviceSnapshot {

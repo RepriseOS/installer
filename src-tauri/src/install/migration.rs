@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 const PRIMARY: &str = "/Reprise/Extensions/";
 
 // The core advertises its service API and firmware ID in the compiled recipe data.
-fn target(bundle: &VerifiedBundle) -> Result<(u32, u32)> {
+pub(super) fn target(bundle: &VerifiedBundle) -> Result<(u32, u32)> {
     let data = bundle.file("osos", "data")?;
     crate::extensions::firmware::capabilities(data)
         .ok_or_else(|| "Firmware lacks an RVX capability record".into())
@@ -28,7 +28,7 @@ fn compatible(sdk: u32, minimum: u32, target: u32, api: u32, firmware: u32) -> b
         && crate::extensions::sdk_floor(api).is_none_or(|floor| sdk >= floor)
 }
 
-fn destination(id: &str, inventory: &ExtensionInventory) -> Result<(String, bool)> {
+pub(super) fn destination(id: &str, inventory: &ExtensionInventory) -> Result<(String, bool)> {
     let mut matches = inventory
         .files
         .iter()
@@ -165,6 +165,8 @@ mod tests {
         assert_eq!(fresh.files[0].name, "dsp");
         let (api, target) = super::target(&bundle).unwrap();
         let file = |path: &str, id: &str, sdk| DiskExtension {
+            version: None,
+            sha256: None,
             path: path.into(),
             id: id.into(),
             sdk,

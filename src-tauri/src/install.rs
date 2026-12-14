@@ -1,3 +1,4 @@
+mod defaults;
 pub(super) mod diagnostics;
 mod firmware;
 mod job;
@@ -247,7 +248,18 @@ fn run(
         job.plan(action, firmware::cached(&data))?;
         let (returned, storage) = transfer::inspect_storage(session, &helper, &bundle, &mut job)?;
         session = returned;
-        let migration = migration::plan(&bundle, storage.extensions.as_ref())?;
+        let prepared;
+        let migration = if bundle
+            .manifest()
+            .components
+            .contains_key("extension_defaults")
+        {
+            prepared =
+                defaults::prepare(&bundle, &storage, &app.path().app_cache_dir()?, &mut job)?;
+            prepared.uploads()
+        } else {
+            migration::plan(&bundle, storage.extensions.as_ref())?
+        };
         job.check_extensions = migration.check_extensions;
         for decision in &migration.summary {
             job.emit(decision, None);
