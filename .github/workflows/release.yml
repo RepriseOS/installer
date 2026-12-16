@@ -4,18 +4,31 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      target:
+        description: Build target
+        type: choice
+        default: all
+        options:
+          - all
+          - aarch64-pc-windows-msvc
+      release_tag:
+        description: Existing release to add Windows ARM64 to (leave blank for build only)
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: installer-${{ github.ref }}
+  group: installer-${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
     name: ${{ matrix.target }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: >-
+      ${{ contains(matrix.target, 'windows') && 'windows-2022' ||
+          contains(matrix.target, 'darwin') && 'macos-15' || 'ubuntu-22.04' }}
     timeout-minutes: 90
     environment: installer-release
     permissions:
@@ -23,35 +36,51 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-15
-            target: universal-apple-darwin
-            rust-targets: aarch64-apple-darwin x86_64-apple-darwin
-            bundles: app,dmg
-          - runner: windows-2022
-            target: x86_64-pc-windows-msvc
-            rust-targets: x86_64-pc-windows-msvc
-            bundles: nsis
-          - runner: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            rust-targets: x86_64-unknown-linux-gnu
-            bundles: deb,rpm,appimage
+        target: >-
+          ${{ fromJSON(inputs.target == 'aarch64-pc-windows-msvc'
+            && '["aarch64-pc-windows-msvc"]'
+            || '["universal-apple-darwin","x86_64-pc-windows-msvc","aarch64-pc-windows-msvc","x86_64-unknown-linux-gnu"]') }}
     defaults:
       run:
         shell: bash
     env:
       CARGO_BUILD_JOBS: '8'
+      RUST_TARGETS: ${{ contains(matrix.target, 'darwin') && 'aarch64-apple-darwin x86_64-apple-darwin' || matrix.target }}
+      BUNDLES: ${{ contains(matrix.target, 'windows') && 'nsis' || contains(matrix.target, 'darwin') && 'app,dmg' || 'deb,rpm,appimage' }}
       CATALOG_PUBLIC_KEY: ${{ vars.CATALOG_PUBLIC_KEY }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      APPLE_CERTIFICATE: ${{ startsWith(matrix.runner, 'macos-') && secrets.APPLE_CERTIFICATE || '' }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ startsWith(matrix.runner, 'macos-') && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-      APPLE_SIGNING_IDENTITY: ${{ startsWith(matrix.runner, 'macos-') && secrets.APPLE_SIGNING_IDENTITY || '' }}
-      APPLE_API_ISSUER: ${{ startsWith(matrix.runner, 'macos-') && secrets.APPLE_API_ISSUER || '' }}
-      APPLE_API_KEY_ID: ${{ startsWith(matrix.runner, 'macos-') && secrets.APPLE_API_KEY_ID || '' }}
+      APPLE_CERTIFICATE: ${{ contains(matrix.target, 'darwin') && secrets.APPLE_CERTIFICATE || '' }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ contains(matrix.target, 'darwin') && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+      APPLE_SIGNING_IDENTITY: ${{ contains(matrix.target, 'darwin') && secrets.APPLE_SIGNING_IDENTITY || '' }}
+      APPLE_API_ISSUER: ${{ contains(matrix.target, 'darwin') && secrets.APPLE_API_ISSUER || '' }}
+      APPLE_API_KEY_ID: ${{ contains(matrix.target, 'darwin') && secrets.APPLE_API_KEY_ID || '' }}
     steps:
+      - name: Check existing release before adding Windows ARM64
+        if: inputs.release_tag
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          [[ "$TARGET" == aarch64-pc-windows-msvc && "$RELEASE_TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]] || {
+            echo "::error::Select the Windows ARM64 target and an existing vX.Y.Z release."
+            exit 1
+          }
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq '
+            select(.draft == false and .immutable == false)
+            | select(any(.assets[]; .name == "latest.json"))
+            | select(all(.assets[]; .name | contains("windows_arm64") | not))
+            | .id')
+          [[ "$id" =~ ^[0-9]+$ ]] || {
+            echo "::error::Expected an editable published release with latest.json and no Windows ARM64 assets."
+            exit 1
+          }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
           persist-credentials: false
       - name: Check updater signing key
         run: |
@@ -64,9 +93,9 @@ jobs:
             exit 1
           fi
       - name: Check release version
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'push' || inputs.release_tag
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           python3 - <<'PYTHON'
           import os, pathlib, re
@@ -107,7 +136,7 @@ jobs:
         run: |
           rustup toolchain install 1.96.0 --profile minimal
           rustup default 1.96.0
-          rustup target add ${{ matrix.rust-targets }}
+          rustup target add ${{ env.RUST_TARGETS }}
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           workspaces: src-tauri -> target
@@ -122,14 +151,15 @@ jobs:
           APPLE_API_KEY: ${{ env.APPLE_API_KEY_ID }}
         with:
           tauriScript: pnpm tauri
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+          args: --target ${{ matrix.target }} --bundles ${{ env.BUNDLES }} -- --locked
+          releaseId: ${{ steps.existing.outputs.id }}
           tagName: ${{ github.event_name == 'push' && github.ref_name || '' }}
           releaseName: RepriseOS Installer ${{ github.ref_name }}
           releaseDraft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           generateReleaseNotes: true
           releaseAssetNamePattern: '[mainBinaryName]_[platform]_[arch][setup][ext]'
-          uploadUpdaterJson: true
+          uploadUpdaterJson: ${{ !inputs.release_tag }}
           updaterJsonPreferNsis: true
           uploadPlainBinary: ${{ runner.os == 'Windows' }}
           uploadWorkflowArtifacts: true
@@ -143,7 +173,7 @@ jobs:
 
   verify-updater:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'push' || inputs.release_tag
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -151,9 +181,12 @@ jobs:
       - name: Normalize and verify update feed and website downloads
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern repriseos-installer_windows_arm64-setup.exe.sig
+          fi
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets > release.json
           python3 - <<'PYTHON'
           import json, os
@@ -168,6 +201,9 @@ jobs:
               "repriseos-installer_windows_x64-setup.exe",
               "repriseos-installer_windows_x64-setup.exe.sig",
               "repriseos-installer_windows_x64.exe",
+              "repriseos-installer_windows_arm64-setup.exe",
+              "repriseos-installer_windows_arm64-setup.exe.sig",
+              "repriseos-installer_windows_arm64.exe",
               "repriseos-installer_linux_amd64.deb",
               "repriseos-installer_linux_x86_64.rpm",
               "repriseos-installer_linux_amd64.AppImage",
@@ -178,6 +214,11 @@ jobs:
           tag = os.environ["RELEASE_TAG"]
           assert feed["version"].removeprefix("v") == tag.removeprefix("v")
           prefix = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/"
+          if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+              name = "repriseos-installer_windows_arm64-setup.exe"
+              signature = open(name + ".sig").read().strip()
+              for target in ("windows-aarch64", "windows-aarch64-nsis"):
+                  feed["platforms"][target] = {"url": prefix + name, "signature": signature}
           for target, platform in feed["platforms"].items():
               name = api_assets.get(platform["url"])
               if name is not None:
@@ -185,7 +226,7 @@ jobs:
               assert platform["url"].startswith(prefix), f"Invalid updater URL: {target}"
               assert unquote(platform["url"].removeprefix(prefix)) in assets, target
               assert platform["signature"], target
-          for target in ("darwin-aarch64", "darwin-x86_64", "windows-x86_64"):
+          for target in ("darwin-aarch64", "darwin-x86_64", "windows-x86_64", "windows-aarch64"):
               platform = feed["platforms"].get(target + "-nsis") if target.startswith("windows") else None
               platform = platform or feed["platforms"].get(target)
               assert platform, f"Missing updater platform: {target}"
