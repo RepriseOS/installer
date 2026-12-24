@@ -58,6 +58,7 @@ pub fn run() {
             extensions::games::install_game,
             extensions::games::remove_game,
             extensions::remove_extension,
+            extensions::set_extension_startup,
             install::install,
             install::uninstall::uninstall,
             install::diagnostics::save_debug_zip,

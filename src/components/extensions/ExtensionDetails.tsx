@@ -21,6 +21,7 @@ import { ExternalLink } from "../ui/ExternalLink";
 import { CatalogDetails } from "./CatalogItem";
 import { useExtensionOperation } from "./OperationStatus";
 import { StabilityChip } from "./StabilityChip";
+import { StartupControl } from "./StartupControl";
 
 interface IExtensionDetailsProps {
   state: ExtensionsState;
@@ -47,7 +48,12 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
     note = copy.reason;
   } else if (status.updateAvailable && status.compatibility && !status.compatibility.compatible) {
     const { reason } = status.compatibility;
-    note = `Version ${entry.version} ${reason[0].toLowerCase()}${reason.slice(1)}`;
+    const target = status.replacement
+      ? `${status.replacement.name} ${status.replacement.version}`
+      : `Version ${entry.version}`;
+    note = `${target} ${reason[0].toLowerCase()}${reason.slice(1)}`;
+  } else if (entry.deprecated && status.installed) {
+    note = entry.deprecated;
   } else if (status.installed) {
     note = `Version ${status.installed} installed`;
   } else if (status.compatibility && !status.compatibility.compatible) {
@@ -115,6 +121,7 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
               )}
             </div>
           )}
+          <StartupControl id={entry.id} state={state} />
           {indicator ?? <p className="text-[12px] text-body">{note}</p>}
         </div>
       }

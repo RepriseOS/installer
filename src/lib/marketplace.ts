@@ -5,6 +5,7 @@ import {
   type ExtensionsState,
   entryStatus,
   installedCompatibility,
+  installedVersion,
 } from "./extensions.ts";
 import type { HomebrewEntry } from "./homebrew.ts";
 
@@ -76,6 +77,7 @@ export function marketplace(state: ExtensionsState, catalog: HomebrewEntry[], fi
               category: filters.category,
             });
       for (const entry of results) {
+        if (tab === "browse" && entry.deprecated && !installedVersion(entry.id, state)) continue;
         if (
           tab === "browse" &&
           compatibleOnly &&

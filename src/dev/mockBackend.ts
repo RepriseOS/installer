@@ -1,4 +1,5 @@
 import type { Backend, EventChannel } from "../lib/backend.ts";
+import { catalogUrl } from "../lib/catalog.ts";
 import { simulateChecks, type Wait } from "./checks.ts";
 import { mockDevice, mockFirmware, mockPackage } from "./fixtures.ts";
 import { simulateInstallation, simulateUninstall, simulateUpdate } from "./progress.ts";
@@ -154,8 +155,11 @@ export function createMockBackend(
           license: "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007",
           third_party: "Third-party software in the RepriseOS Installer desktop app.",
         };
-      case "extension_catalog":
-        return null;
+      case "extension_catalog": {
+        if (!scenario.catalog) return null;
+        const document = await (await fetch(catalogUrl)).json();
+        return { ...document, extensions: scenario.catalog(document.extensions) };
+      }
       case "read_extension_device": {
         // The mount key only changes when the iPod comes or goes, as on the real backend.
         const mounted = scenario.extensions && !ejected;
@@ -223,6 +227,12 @@ export function createMockBackend(
       case "remove_extension":
         copies.delete(String(args.id));
         return;
+      case "set_extension_startup": {
+        const copy = copies.get(String(args.id));
+        if (copy?.enabled === undefined) throw new Error("No startup switch");
+        copies.set(copy.id, { ...copy, enabled: !!args.enabled });
+        return;
+      }
       case "eject_and_reboot":
         ejected = true;
         return;

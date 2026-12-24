@@ -642,3 +642,51 @@ fn mount_probe_skips_unchanged_inventory_and_detects_removal_and_return() {
     fs::rename(root.join("offline.bin"), root.join("cfw-loader.bin")).unwrap();
     assert!(probe(Some(&empty.mounts)).unwrap().snapshot.is_some());
 }
+
+#[test]
+fn startup_choices_survive_updates_and_recover_from_a_torn_write() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::create_dir_all(root.join("iPod_Control/Device")).unwrap();
+    fs::write(root.join("osos-cfw.bin"), core("Development", 0x20022)).unwrap();
+    fs::write(root.join("cfw-loader.bin"), vec![0; 0x25220]).unwrap();
+    let mut m = inspect(root).unwrap().unwrap();
+    let package = |id, version| packed_at(id, version, 0x2000c, 0x20022, None);
+    for id in ["balance", "second", "dsp", "extension-management"] {
+        write(&m, package(id, "1.0.0")).unwrap();
+    }
+    let enabled = |m: &Mount, id: &str| {
+        let mut installed = inventory(root).unwrap();
+        startup::annotate(m, &mut installed);
+        installed.iter().find(|c| c.id == id).unwrap().enabled
+    };
+    for id in ["dsp", "extension-management", "absent", "../other"] {
+        assert!(startup::set(&m, id, false).is_err());
+    }
+    let file = root.join("Reprise/Data/Core/Extensions");
+    assert_eq!(enabled(&m, "balance"), Some(true));
+    assert!(!file.exists());
+    startup::set(&m, "balance", false).unwrap();
+    assert_eq!(
+        fs::read(&file).unwrap(),
+        b"CFWP\x01\0\0\0\x20\0\0\0\x8d\xea\x6c\x34OFF1\x08\0\0\0balance\0"
+    );
+    write(&m, package("balance", "1.1.0")).unwrap();
+    assert_eq!(enabled(&m, "balance"), Some(false));
+    startup::set(&m, "second", false).unwrap();
+    fs::write(&file, b"broken").unwrap();
+    assert_eq!(enabled(&m, "balance"), Some(false));
+    assert_eq!(enabled(&m, "second"), Some(true));
+    startup::set(&m, "second", false).unwrap();
+    startup::set(&m, "balance", true).unwrap();
+    assert_eq!(enabled(&m, "balance"), Some(true));
+    assert_eq!(enabled(&m, "second"), Some(false));
+    fs::write(&file, b"broken").unwrap();
+    fs::write(file.with_extension("bak"), b"broken").unwrap();
+    assert_eq!(enabled(&m, "second"), Some(true));
+    startup::set(&m, "balance", false).unwrap();
+    assert_eq!(enabled(&m, "balance"), Some(false));
+    m.device.api = Some("2.33".into());
+    assert_eq!(enabled(&m, "balance"), None);
+    assert!(startup::set(&m, "balance", false).is_err());
+}

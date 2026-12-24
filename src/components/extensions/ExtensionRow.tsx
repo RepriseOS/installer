@@ -15,6 +15,7 @@ import { ExtensionIcon } from "../ui/ExtensionIcon";
 import { CatalogTitle } from "./CatalogItem";
 import { useExtensionOperation } from "./OperationStatus";
 import { StabilityChip } from "./StabilityChip";
+import { StartupControl } from "./StartupControl";
 
 interface IExtensionRowProps {
   state: ExtensionsState;
@@ -42,13 +43,16 @@ const ExtensionRow: React.FC<IExtensionRowProps> = ({ state, entry, copies, mode
 
   let versionText = status?.installed ?? copies?.[0]?.version ?? entry?.version ?? "";
   if (!entry) versionText += " · Not in the catalog";
-  else if (update) versionText = `${status.installed} → ${entry.version}`;
+  else if (update && !status.replacement) versionText = `${status.installed} → ${entry.version}`;
 
   let label: { text: string; tone: "ok" | "update" | "warn" } | null = null;
   if (problem && !problem.compatible) {
     label = { text: problem.reason, tone: "warn" };
   } else if (update) {
-    label = { text: "Update available", tone: "update" };
+    const text = status.replacement ? `Replaced by ${status.replacement.name}` : "Update available";
+    label = { text, tone: "update" };
+  } else if (status?.installed && entry?.deprecated) {
+    label = { text: "Deprecated", tone: "warn" };
   } else if (status?.installed) {
     label = { text: "Installed", tone: "ok" };
   } else if (status?.compatibility?.compatible && status.compatibility.warning) {
@@ -86,6 +90,7 @@ const ExtensionRow: React.FC<IExtensionRowProps> = ({ state, entry, copies, mode
               </span>
             ) : (
               <div className="flex shrink-0 items-center gap-3">
+                {mode === "installed" && <StartupControl id={id} state={state} />}
                 {label && (
                   <span
                     className={cn(
