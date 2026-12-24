@@ -1,4 +1,5 @@
 import type { Screen } from "../App";
+import type { CatalogEntry } from "../lib/catalog.ts";
 import type { CheckId, CompatibilityIssue } from "../lib/deviceChecks.ts";
 
 export interface Scenario {
@@ -40,6 +41,8 @@ export interface Scenario {
     apps?: { id: string; version: string }[];
     games?: { id: string; version: string }[];
   };
+  /** Changes the live catalog before the installer reads it. */
+  catalog?: (entries: CatalogEntry[]) => CatalogEntry[];
 }
 
 export interface InstalledCopy {
@@ -485,6 +488,53 @@ export const scenarios: Scenario[] = [
       sdkFloor: "2.12",
       installed: [{ id: "homebrew", name: "Homebrew", version: "0.1.0", api: "2.12", sdk: "2.21" }],
       apps: [{ id: "dice", version: "0.1.0" }],
+    },
+  },
+  {
+    id: "extensions-replaced",
+    group: "Extensions",
+    label: "Replaced extension and startup switches",
+    screen: "extensions",
+    hint: "Extension Info is deprecated in favour of Extensions. Night Shift is off at startup.",
+    extensions: {
+      api: "2.34",
+      installed: [
+        {
+          id: "extension-info",
+          name: "Extension Info",
+          version: "0.2.1",
+          api: "2.12",
+          sdk: "2.12",
+        },
+        { ...nightShift, api: "2.12", sdk: "2.12", enabled: false },
+        {
+          id: "balance",
+          name: "Balance",
+          version: "0.2.0",
+          api: "2.12",
+          sdk: "2.12",
+          enabled: true,
+        },
+      ],
+    },
+    catalog: (entries) => {
+      const info = entries.find((entry) => entry.id === "extension-info");
+      if (!info) return entries;
+      const manager = {
+        ...info,
+        id: "extension-management",
+        name: "Extensions",
+        description:
+          "Choose which extensions start with the iPod, check why an extension failed to start and see memory usage.",
+        version: "0.3.0",
+        api: "2.12",
+        min_repriseos: undefined,
+      };
+      return [
+        ...entries.filter((entry) => entry !== info),
+        { ...info, deprecated: "Renamed to Extensions.", replacement: manager.id },
+        manager,
+      ];
     },
   },
 ];

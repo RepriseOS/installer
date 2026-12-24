@@ -29,6 +29,7 @@ import {
   refreshCatalog,
   removeExtension,
   setStartup,
+  updateAll,
 } from "../src/lib/extensions.ts";
 import { marketplace } from "../src/lib/marketplace.ts";
 
@@ -728,4 +729,119 @@ test("startup changes use the mounted device and request a restart", async () =>
   await setStartup(copy.id, false);
   assert.equal(getExtensionsState().device.installed[0].enabled, false);
   assert.equal(getExtensionsState().restartNeeded, true);
+});
+
+test("a deprecated extension updates to its replacement and leaves browsing", async () => {
+  const successor = entry("manager", { version: "0.3.0" });
+  const old = { ...entry("old-manager"), deprecated: "Renamed.", replacement: "manager" };
+  let installed = [{ ...old, folder: "/Reprise/Extensions/", library: false, sdk: old.api }];
+  let failWrite = true;
+  const mock = {
+    async read() {
+      return { mounts: "first", snapshot: { device: { ...device, token: "first" }, installed } };
+    },
+    async write({ id, version }) {
+      if (failWrite) throw new Error("disk full");
+      installed = [
+        ...installed,
+        {
+          ...successor,
+          version,
+          folder: "/Reprise/Extensions/",
+          sdk: successor.api,
+          library: false,
+        },
+      ];
+      assert.equal(id, successor.id);
+    },
+    async remove(id) {
+      installed = installed.filter((copy) => copy.id !== id);
+    },
+  };
+  const fetch = async (url) =>
+    url === base
+      ? Response.json({ schema_version: 1, extensions: [successor, old] })
+      : fakeFetch()(url);
+  configureExtensions({ fetch, device: mock, catalogUrl: base });
+  await loadExtensions();
+  const browse = () =>
+    marketplace(getExtensionsState(), [], {
+      section: "extension",
+      tab: "browse",
+      query: "",
+      category: "all",
+      compatibleOnly: false,
+    }).items.map((item) => item.id);
+
+  assert.deepEqual(browse(), ["manager", "old-manager"]);
+  assert.deepEqual(
+    availableUpdates().map((item) => item.id),
+    [old.id],
+  );
+  const status = entryStatus(getExtensionsState().catalog.entries[1]);
+  assert.equal(status.replacement.id, successor.id);
+  await updateAll();
+  assert.equal(getExtensionsState().operations[old.id].status, "failed");
+  assert.equal(getExtensionsState().operations[successor.id], undefined);
+  assert.deepEqual(
+    installed.map((copy) => copy.id),
+    [old.id],
+  );
+  failWrite = false;
+  await installExtension(old.id);
+  assert.deepEqual(
+    installed.map((copy) => copy.id),
+    [successor.id],
+  );
+  assert.equal(getExtensionsState().operations[old.id].kind, "update");
+  assert.equal(getExtensionsState().operations[old.id].status, "done");
+  assert.equal(availableUpdates().length, 0);
+  assert.deepEqual(browse(), ["manager"]);
+});
+
+test("installing a replacement removes what it replaces and keeps it off", async () => {
+  const successor = entry("manager", { version: "0.3.0" });
+  const old = { ...entry("old-manager"), deprecated: "Renamed.", replacement: "manager" };
+  let installed = [
+    { ...old, folder: "/Reprise/Extensions/", library: false, sdk: old.api, enabled: false },
+  ];
+  const off = [];
+  const mock = {
+    async read() {
+      return { mounts: "first", snapshot: { device: { ...device, token: "first" }, installed } };
+    },
+    async write({ id, version }) {
+      installed = [
+        ...installed,
+        {
+          ...successor,
+          version,
+          folder: "/Reprise/Extensions/",
+          sdk: successor.api,
+          library: false,
+        },
+      ];
+      assert.equal(id, successor.id);
+    },
+    async setStartup(id, on) {
+      if (!on) off.push(id);
+    },
+    async remove(id) {
+      installed = installed.filter((copy) => copy.id !== id);
+    },
+  };
+  const fetch = async (url) =>
+    url === base
+      ? Response.json({ schema_version: 1, extensions: [successor, old] })
+      : fakeFetch()(url);
+  configureExtensions({ fetch, device: mock, catalogUrl: base });
+  await loadExtensions();
+  await installExtension(successor.id);
+  assert.equal(getExtensionsState().operations[successor.id].kind, "update");
+  assert.equal(getExtensionsState().operations[successor.id].status, "done");
+  assert.deepEqual(
+    installed.map((copy) => copy.id),
+    [successor.id],
+  );
+  assert.deepEqual(off, [successor.id]);
 });

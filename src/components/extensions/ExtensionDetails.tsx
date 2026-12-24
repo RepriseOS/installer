@@ -48,7 +48,12 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
     note = copy.reason;
   } else if (status.updateAvailable && status.compatibility && !status.compatibility.compatible) {
     const { reason } = status.compatibility;
-    note = `Version ${entry.version} ${reason[0].toLowerCase()}${reason.slice(1)}`;
+    const target = status.replacement
+      ? `${status.replacement.name} ${status.replacement.version}`
+      : `Version ${entry.version}`;
+    note = `${target} ${reason[0].toLowerCase()}${reason.slice(1)}`;
+  } else if (entry.deprecated && status.installed) {
+    note = entry.deprecated;
   } else if (status.installed) {
     note = `Version ${status.installed} installed`;
   } else if (status.compatibility && !status.compatibility.compatible) {

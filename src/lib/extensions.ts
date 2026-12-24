@@ -187,6 +187,16 @@ export function installedVersion(id: string, current = state) {
   return activeCopy(id, current)?.version;
 }
 
+/** The extension that lists the others on the iPod. It has no startup switch. */
+const MANAGER_ID = "extension-management";
+
+/** The catalog entry that replaces deprecated extension `id`. */
+export function replacement(id: string, current = state) {
+  const entry = current.catalog.entries.find((item) => item.id === id);
+  if (!entry?.deprecated || !entry.replacement) return;
+  return current.catalog.entries.find((item) => item.id === entry.replacement && !item.deprecated);
+}
+
 export async function setStartup(id: string, enabled: boolean) {
   if (
     operationRunning() ||
@@ -210,6 +220,8 @@ export async function setStartup(id: string, enabled: boolean) {
 
 interface EntryStatus {
   installed?: string;
+  /** The catalog entry an installed deprecated extension updates to. */
+  replacement?: CatalogEntry;
   updateAvailable: boolean;
   /** The catalog version on this iPod. */
   compatibility: Compatibility | null;
@@ -221,11 +233,14 @@ interface EntryStatus {
 export function entryStatus(entry: CatalogEntry, current = state): EntryStatus {
   const installed = installedVersion(entry.id, current);
   const info = current.device.info;
-  const compatibility = info ? checkCompatibility(entry, info) : null;
+  const next = replacement(entry.id, current);
+  // A deprecated entry is judged by its replacement, which its update installs.
+  const compatibility = info ? checkCompatibility(next ?? entry, info) : null;
   const copy = installed ? installedCompatibility(entry.id, current) : null;
   return {
     installed,
-    updateAvailable: !!installed && compareVersions(entry.version, installed) > 0,
+    replacement: next,
+    updateAvailable: !!installed && (!!next || compareVersions(entry.version, installed) > 0),
     compatibility,
     installedCompatibility: copy,
     canReplace: copy?.compatible === false && compatibility?.compatible !== false,
@@ -294,8 +309,11 @@ async function runSteps(
   return true;
 }
 
-/** Installs or updates an extension and any missing or outdated libraries it requires. */
-export async function installExtension(id: string) {
+/** Installs or updates an extension and any missing or outdated libraries it requires.
+ * An installed deprecated extension updates to its replacement under its own operation.
+ * Installing a replacement removes the copies of every extension it replaces, and keeps
+ * it off at startup when one of them was off. */
+export async function installExtension(requested: string) {
   if (
     operationRunning() ||
     state.catalog.status !== "ready" ||
@@ -304,9 +322,17 @@ export async function installExtension(id: string) {
   )
     return;
   const { fetch: fetchImpl, device } = services();
-  const kind = installedVersion(id) ? "update" : "install";
+  const next = installedVersion(requested) ? replacement(requested) : undefined;
+  const id = next?.id ?? requested;
+  const replaced = state.device.installed.filter((copy) => replacement(copy.id)?.id === id);
+  const kind = installedVersion(id) || replaced.length ? "update" : "install";
   const catalog = state.catalog.entries;
   const info = state.device.info;
+  const target = catalog.find((entry) => entry.id === id);
+  const keepOff =
+    target?.category !== "library" &&
+    id !== MANAGER_ID &&
+    replaced.some((copy) => copy.enabled === false);
   let order: CatalogEntry[];
   try {
     order = installOrder(id, catalog).filter(
@@ -318,7 +344,7 @@ export async function installExtension(id: string) {
         compareVersions(entry.version, installedVersion(entry.id) ?? "0") > 0,
     );
   } catch (error) {
-    setOperation(id, { kind, status: "failed", steps: [], error: errorDetail(error) });
+    setOperation(requested, { kind, status: "failed", steps: [], error: errorDetail(error) });
     return;
   }
 
@@ -327,7 +353,7 @@ export async function installExtension(id: string) {
   appendSessionLog(
     `Extension ${kind} started: ${id}${libraries.length ? ` with ${libraries.map((e) => e.id).join(", ")}` : ""}.`,
   );
-  const succeeded = await runSteps(id, kind, [
+  const succeeded = await runSteps(requested, kind, [
     {
       label: "Check compatibility",
       detail: `RepriseOS ${info.repriseos}`,
@@ -379,6 +405,18 @@ export async function installExtension(id: string) {
         label: `Remove the old ${entry.name} from /Revola/Extensions/`,
         run: () => device.remove(entry.id, "/Revola/Extensions/", info.token),
       })),
+    ...replaced.map((copy) => ({
+      label: `Remove ${copy.name} from ${copy.folder}`,
+      run: () => device.remove(copy.id, copy.folder, info.token),
+    })),
+    ...(keepOff && target
+      ? [
+          {
+            label: `Keep ${target.name} off at startup`,
+            run: () => device.setStartup(id, false, info.token),
+          },
+        ]
+      : []),
   ]);
   if (succeeded) {
     appendSessionLog(`Extension ${kind} finished: ${id} ${order[order.length - 1]?.version}.`);
@@ -438,6 +476,8 @@ export async function updateAll(ids?: string[]) {
   for (const entry of availableUpdates()) {
     if (ids && !ids.includes(entry.id)) continue;
     if (state.device.info?.token !== token) break;
+    // A replacement earlier in the list can already have installed this one.
+    if (!availableUpdates().some((item) => item.id === entry.id)) continue;
     await installExtension(entry.id);
     if (state.operations[entry.id]?.status === "failed") return;
   }
