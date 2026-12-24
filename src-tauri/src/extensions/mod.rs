@@ -4,6 +4,7 @@ pub(crate) mod firmware;
 pub(crate) mod games;
 mod mounts;
 pub(crate) mod package;
+mod startup;
 mod storage;
 
 use serde::{Deserialize, Serialize};
@@ -98,6 +99,8 @@ impl DeviceInfo {
 
 #[derive(Serialize, Debug)]
 pub struct Installed {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    enabled: Option<bool>,
     sha256: String,
     id: String,
     name: String,
@@ -169,6 +172,16 @@ pub async fn remove_extension(token: String, id: String, folder: String) -> Resu
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = EDIT.lock().map_err(|e| e.to_string())?;
         storage::remove(&mounts::selected(&token)?, &id, &folder)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_extension_startup(token: String, id: String, enabled: bool) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = EDIT.lock().map_err(|e| e.to_string())?;
+        startup::set(&mounts::selected(&token)?, &id, enabled)
     })
     .await
     .map_err(|e| e.to_string())?

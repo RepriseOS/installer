@@ -23,7 +23,7 @@ interface OperationStep {
   detail?: string;
 }
 export interface Operation {
-  kind: "install" | "update" | "remove";
+  kind: "install" | "update" | "remove" | "enable" | "disable";
   status: "running" | "done" | "failed";
   steps: OperationStep[];
   error?: string;
@@ -185,6 +185,27 @@ export function installedCompatibility(
 
 export function installedVersion(id: string, current = state) {
   return activeCopy(id, current)?.version;
+}
+
+export async function setStartup(id: string, enabled: boolean) {
+  if (
+    operationRunning() ||
+    state.device.status !== "ready" ||
+    !state.device.info ||
+    activeCopy(id)?.enabled === undefined
+  )
+    return;
+  const { device } = services();
+  const token = state.device.info.token;
+  await runSteps(id, enabled ? "enable" : "disable", [
+    {
+      label: "Save startup preference",
+      run: async () => {
+        await device.setStartup(id, enabled, token);
+        publish({ ...state, restartNeeded: true });
+      },
+    },
+  ]);
 }
 
 interface EntryStatus {

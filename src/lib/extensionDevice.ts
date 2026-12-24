@@ -10,6 +10,7 @@ export interface InstalledExtension {
   folder: ExtensionFolder;
   requires: string[];
   library: boolean;
+  enabled?: boolean;
   /** The API and firmware the package needs, as in its catalog entry. */
   api: string;
   firmware_id: string;
@@ -42,6 +43,7 @@ export interface ExtensionDevice {
     token?: string,
   ): Promise<void>;
   ejectAndReboot(token: string): Promise<void>;
+  setStartup(id: string, enabled: boolean, token?: string): Promise<void>;
   remove(id: string, folder: ExtensionFolder, token?: string): Promise<void>;
 }
 
@@ -69,6 +71,9 @@ export const mountedDevice: ExtensionDevice = {
   },
   async ejectAndReboot(token) {
     await invoke("eject_and_reboot", { token });
+  },
+  async setStartup(id, enabled, token) {
+    await invoke("set_extension_startup", { token, id, enabled });
   },
   async remove(id, folder, token) {
     await invoke("remove_extension", { token, id, folder });

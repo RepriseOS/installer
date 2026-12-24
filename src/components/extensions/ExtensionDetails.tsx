@@ -21,6 +21,7 @@ import { ExternalLink } from "../ui/ExternalLink";
 import { CatalogDetails } from "./CatalogItem";
 import { useExtensionOperation } from "./OperationStatus";
 import { StabilityChip } from "./StabilityChip";
+import { StartupControl } from "./StartupControl";
 
 interface IExtensionDetailsProps {
   state: ExtensionsState;
@@ -115,6 +116,7 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
               )}
             </div>
           )}
+          <StartupControl id={entry.id} state={state} />
           {indicator ?? <p className="text-[12px] text-body">{note}</p>}
         </div>
       }

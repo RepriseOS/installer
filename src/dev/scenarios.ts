@@ -52,6 +52,8 @@ export interface InstalledCopy {
   sdk: string;
   requires?: string[];
   library?: boolean;
+  /** Whether it starts at the next boot. Absent when it has no startup switch. */
+  enabled?: boolean;
 }
 
 const nightShift = { id: "night-shift", name: "Night Shift", version: "0.1.2" };

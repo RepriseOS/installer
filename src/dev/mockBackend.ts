@@ -223,6 +223,12 @@ export function createMockBackend(
       case "remove_extension":
         copies.delete(String(args.id));
         return;
+      case "set_extension_startup": {
+        const copy = copies.get(String(args.id));
+        if (copy?.enabled === undefined) throw new Error("No startup switch");
+        copies.set(copy.id, { ...copy, enabled: !!args.enabled });
+        return;
+      }
       case "eject_and_reboot":
         ejected = true;
         return;

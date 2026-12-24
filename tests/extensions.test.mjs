@@ -28,6 +28,7 @@ import {
   loadExtensions,
   refreshCatalog,
   removeExtension,
+  setStartup,
 } from "../src/lib/extensions.ts";
 import { marketplace } from "../src/lib/marketplace.ts";
 
@@ -711,4 +712,20 @@ test("the classic artwork follows iOpenPod's generation and finish mapping", asy
   for (const code of ["MB565", "MC297", "XC297LL/A"]) assert.equal(classicFinish(code), "charcoal");
   assert.equal(classicFinish("iPod classic"), null);
   assert.equal(classicFinish(null), null);
+});
+
+test("startup changes use the mounted device and request a restart", async () => {
+  const mock = simulatedDevice();
+  const copy = (await mock.read()).snapshot.installed[0];
+  copy.enabled = true;
+  mock.setStartup = async (id, on, token) => {
+    assert.equal(token, "first");
+    assert.equal(id, copy.id);
+    copy.enabled = on;
+  };
+  configureExtensions({ fetch: fakeFetch(), device: mock, catalogUrl: base });
+  await loadExtensions();
+  await setStartup(copy.id, false);
+  assert.equal(getExtensionsState().device.installed[0].enabled, false);
+  assert.equal(getExtensionsState().restartNeeded, true);
 });

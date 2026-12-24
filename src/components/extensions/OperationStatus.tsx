@@ -6,6 +6,7 @@ import {
   installExtension,
   type Operation,
   removeExtension,
+  setStartup,
 } from "../../lib/extensions";
 import { Button } from "../ui/Button";
 import { CheckStatusIndicator } from "../ui/CheckList";
@@ -14,6 +15,8 @@ const verbs = {
   install: "Installing",
   update: "Updating",
   remove: "Removing",
+  enable: "Enabling",
+  disable: "Disabling",
 } as const;
 
 export function OperationProgress({ kind }: Pick<Operation, "kind">) {
@@ -122,9 +125,11 @@ const OperationSteps: React.FC<IOperationStepsProps> = ({
                 size="compact"
                 className="h-8 text-[12px]"
                 onClick={() =>
-                  void (operation.kind === "remove"
-                    ? removeExtension(operationId)
-                    : installExtension(operationId))
+                  void (operation.kind === "enable" || operation.kind === "disable"
+                    ? setStartup(operationId, operation.kind === "enable")
+                    : operation.kind === "remove"
+                      ? removeExtension(operationId)
+                      : installExtension(operationId))
                 }
               >
                 <Button.Label>Try again</Button.Label>

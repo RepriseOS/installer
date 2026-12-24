@@ -15,6 +15,7 @@ import { ExtensionIcon } from "../ui/ExtensionIcon";
 import { CatalogTitle } from "./CatalogItem";
 import { useExtensionOperation } from "./OperationStatus";
 import { StabilityChip } from "./StabilityChip";
+import { StartupControl } from "./StartupControl";
 
 interface IExtensionRowProps {
   state: ExtensionsState;
@@ -86,6 +87,7 @@ const ExtensionRow: React.FC<IExtensionRowProps> = ({ state, entry, copies, mode
               </span>
             ) : (
               <div className="flex shrink-0 items-center gap-3">
+                {mode === "installed" && <StartupControl id={id} state={state} />}
                 {label && (
                   <span
                     className={cn(
