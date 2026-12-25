@@ -3167,7 +3167,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 [[package]]
 name = "reprise-bundle"
 version = "0.4.0"
-source = "git+https://github.com/RepriseOS/repriseos.git?rev=141d73af0214ff62f63ccfb330a406018dd15127#141d73af0214ff62f63ccfb330a406018dd15127"
+source = "git+https://github.com/RepriseOS/repriseos.git?rev=8f320f0b3ba5887ece7fa16488ee695a2300b703#8f320f0b3ba5887ece7fa16488ee695a2300b703"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -3187,7 +3187,7 @@ dependencies = [
 [[package]]
 name = "reprise-device"
 version = "0.4.0"
-source = "git+https://github.com/RepriseOS/repriseos.git?rev=141d73af0214ff62f63ccfb330a406018dd15127#141d73af0214ff62f63ccfb330a406018dd15127"
+source = "git+https://github.com/RepriseOS/repriseos.git?rev=8f320f0b3ba5887ece7fa16488ee695a2300b703#8f320f0b3ba5887ece7fa16488ee695a2300b703"
 dependencies = [
  "core-foundation",
  "core-foundation-sys",
