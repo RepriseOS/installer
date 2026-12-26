@@ -1,6 +1,8 @@
 pub(crate) mod catalog;
 pub(crate) mod eject;
 pub(crate) mod firmware;
+#[cfg(any(target_os = "macos", test))]
+mod fskit;
 pub(crate) mod games;
 mod mounts;
 pub(crate) mod package;
@@ -185,6 +187,20 @@ pub async fn set_extension_startup(token: String, id: String, enabled: bool) -> 
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn mount_ipod() -> Result<()> {
+    #[cfg(target_os = "macos")]
+    return tauri::async_runtime::spawn_blocking(|| {
+        let _guard = EDIT.lock().map_err(|e| e.to_string())?;
+        fskit::mount()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    #[cfg(not(target_os = "macos"))]
+    Err("Mounting is only available on macOS.".into())
 }
 
 #[cfg(test)]

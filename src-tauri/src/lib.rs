@@ -51,6 +51,7 @@ pub fn run() {
             firmware::choose_firmware,
             firmware::cached_firmware,
             extensions::read_extension_device,
+            extensions::mount_ipod,
             extensions::catalog::extension_catalog,
             extensions::catalog::extension_asset,
             extensions::eject::eject_and_reboot,

@@ -1,6 +1,7 @@
 import React from "react";
 import { useExtensionMounts } from "../../hooks/useExtensionMounts";
 import { useHeadingFocus } from "../../hooks/useHeadingFocus";
+import { invoke } from "../../lib/backend";
 import {
   type ExtensionsState,
   loadExtensions,
@@ -106,6 +107,9 @@ export function ExtensionsScreen({ onBack }: { onBack: () => void }) {
               <IpodIcon model={device.info?.modelNumber} />
               <DeviceLine state={state} />
             </div>
+            {device.status === "absent" &&
+              state.eject.status !== "ejected" &&
+              navigator.platform.startsWith("Mac") && <MountIpod />}
             <RestartPanel state={state} />
           </div>
           <div className="mx-2 mt-auto pt-6">
@@ -258,3 +262,31 @@ const DeviceLine: React.FC<{ state: ExtensionsState }> = ({ state }) => {
     </p>
   );
 };
+
+function MountIpod() {
+  const [pending, setPending] = React.useState(false);
+  const [error, setError] = React.useState("");
+  async function mount() {
+    setPending(true);
+    setError("");
+    try {
+      await invoke("mount_ipod");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className="mt-2">
+      <Button.Root size="compact" disabled={pending} onClick={mount}>
+        {pending ? "Mounting…" : "Mount FAT32 iPod"}
+      </Button.Root>
+      {error && (
+        <p role="alert" className="text-[12px] break-words text-error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
