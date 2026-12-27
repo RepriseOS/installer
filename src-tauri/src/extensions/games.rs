@@ -12,7 +12,7 @@ const MAX_ZIP: u64 = 128 << 20;
 const MAX_EXPANDED: u64 = 256 << 20;
 const MANIFEST: &str = "Manifest.plist";
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Kind {
     Game,
@@ -20,7 +20,7 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    fn folder(self) -> &'static str {
+    pub(super) fn folder(self) -> &'static str {
         match self {
             Self::Game => "Reprise/Games",
             Self::App => "Reprise/Apps",
@@ -69,14 +69,14 @@ pub(crate) struct GameDownload {
     sha256: String,
 }
 
-fn valid_game_id(id: &str) -> bool {
+pub(super) fn valid_game_id(id: &str) -> bool {
     let mut bytes = id.bytes();
     id.len() <= 32
         && matches!(bytes.next(), Some(b'a'..=b'z' | b'0'..=b'9'))
         && bytes.all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_'))
 }
 
-fn safe_path(name: &str) -> bool {
+pub(super) fn safe_path(name: &str) -> bool {
     name.split('/').all(|part| {
         let stem = part.split('.').next().unwrap_or("").to_ascii_uppercase();
         !part.is_empty()
@@ -106,7 +106,7 @@ fn read_manifest(path: &Path, id: &str) -> Result<Manifest> {
     Ok(manifest)
 }
 
-fn exists(path: &Path) -> io::Result<bool> {
+pub(super) fn exists(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(true),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
@@ -301,46 +301,62 @@ fn replace(root: &Path, kind: Kind, id: &str, package: Option<(&[u8], &str)>) ->
     Ok(())
 }
 
-fn require_homebrew(mount: &Mount) -> Result<()> {
+/// Whether the iPod has a Homebrew extension that runs there, of at least
+/// version `minimum`.
+pub(super) fn require_homebrew(mount: &Mount, minimum: Option<&semver::Version>) -> Result<()> {
     let installed = storage::inventory(&mount.root)?;
+    let mut outdated = false;
     for copy in installed.iter().filter(|p| p.id == "homebrew") {
         let mut bytes = Vec::new();
         storage::regular(&copy.path)?
             .take(super::MAX_PACKAGE as u64 + 1)
             .read_to_end(&mut bytes)?;
         if mount.device.allows(&super::package::parse(&bytes)?) {
-            return Ok(());
+            let version = semver::Version::parse(&copy.version)?;
+            if minimum.is_none_or(|minimum| version >= *minimum) {
+                return Ok(());
+            }
+            outdated = true;
         }
     }
-    Err("Install a compatible Homebrew extension first".into())
+    Err(if outdated {
+        "Update the Homebrew extension first"
+    } else {
+        "Install a compatible Homebrew extension first"
+    }
+    .into())
+}
+
+/// Downloads a file of the size and SHA-256 the catalog states.
+pub(super) fn fetch(url: &str, size: u64, sha256: &str, most: u64) -> Result<Vec<u8>> {
+    if size == 0 || size > most || !url.starts_with("https://") {
+        return Err("Invalid package download".into());
+    }
+    let mut bytes = Vec::new();
+    reqwest::blocking::Client::builder()
+        .https_only(true)
+        .build()?
+        .get(url)
+        .send()?
+        .error_for_status()?
+        .take(size + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != size || format!("{:x}", Sha256::digest(&bytes)) != sha256 {
+        return Err("The package download does not match the catalog".into());
+    }
+    Ok(bytes)
 }
 
 #[tauri::command]
 pub async fn install_game(token: String, kind: Kind, game: GameDownload) -> super::Result<()> {
     tauri::async_runtime::spawn_blocking(move || -> Result<()> {
-        if !valid_game_id(&game.id)
-            || game.size == 0
-            || game.size > MAX_ZIP
-            || !game.url.starts_with("https://")
-        {
+        if !valid_game_id(&game.id) {
             return Err("Invalid package download".into());
         }
-        let mut bytes = Vec::new();
-        reqwest::blocking::Client::builder()
-            .https_only(true)
-            .build()?
-            .get(&game.url)
-            .send()?
-            .error_for_status()?
-            .take(game.size + 1)
-            .read_to_end(&mut bytes)?;
-        if bytes.len() as u64 != game.size || format!("{:x}", Sha256::digest(&bytes)) != game.sha256
-        {
-            return Err("The package download does not match the catalog".into());
-        }
+        let bytes = fetch(&game.url, game.size, &game.sha256, MAX_ZIP)?;
         let _guard = EDIT.lock().map_err(|_| "Device is busy")?;
         let mount = mounts::selected(&token)?;
-        require_homebrew(&mount)?;
+        require_homebrew(&mount, None)?;
         replace(&mount.root, kind, &game.id, Some((&bytes, &game.version)))
     })
     .await

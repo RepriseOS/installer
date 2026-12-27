@@ -246,6 +246,7 @@ pub(super) fn read_mounts(
                     .map_err(|e| e.to_string())?,
                 apps: super::games::inventory(&m.root, super::games::Kind::App)
                     .map_err(|e| e.to_string())?,
+                carts: super::carts::inventory(&m.root).map_err(|e| e.to_string())?,
                 token: m.token,
                 device: m.device,
             })

@@ -1,3 +1,4 @@
+pub(crate) mod carts;
 pub(crate) mod catalog;
 pub(crate) mod eject;
 pub(crate) mod firmware;
@@ -124,6 +125,7 @@ pub struct Snapshot {
     installed: Vec<Installed>,
     games: Vec<games::InstalledGame>,
     apps: Vec<games::InstalledGame>,
+    carts: Vec<carts::InstalledCart>,
     unrecognized: Vec<String>,
 }
 

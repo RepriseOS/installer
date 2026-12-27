@@ -15,20 +15,41 @@ export interface HomebrewEntry {
   controls?: { input: string; action: string }[];
   repo: string;
   path: string;
-  distribution: "package" | "source";
+  distribution: "package" | "source" | "cart";
   version: string | null;
   release: string | null;
   package: CatalogFile | null;
   source_url: string;
   screenshots: string[];
+  author?: string;
+  /** A PodBox Arcade game, one .pbg file. */
+  cart?: { id: string; licence: string; notice: string; text: string };
 }
 
-function parseHomebrewCatalog(document: unknown): HomebrewEntry[] {
-  const catalog = document as { schema?: unknown; entries?: unknown };
+/** The first Homebrew extension that opens .pbg files. */
+export const cartHomebrew = "0.3.0";
+
+type CartEntry = HomebrewEntry & {
+  cart_id: string | null;
+  license: string[];
+  license_text?: string;
+  notice: string;
+};
+
+function cartEntry({ cart_id, license, license_text, notice, ...entry }: CartEntry): HomebrewEntry {
+  const cart = cart_id &&
+    license_text && { id: cart_id, licence: license.join(", "), notice, text: license_text };
+  // Without its licence a game is only linked to.
+  return cart ? { ...entry, cart } : { ...entry, package: null };
+}
+
+export function parseHomebrewCatalog(document: unknown): HomebrewEntry[] {
+  const catalog = document as { schema?: unknown; entries?: unknown; carts?: unknown };
   if (catalog?.schema !== 1 || !Array.isArray(catalog.entries)) {
     throw new Error(`Unsupported homebrew catalog (schema ${String(catalog?.schema)}).`);
   }
-  return (catalog.entries as HomebrewEntry[]).map((entry) => ({
+  const carts = Array.isArray(catalog.carts) ? (catalog.carts as CartEntry[]) : [];
+  return [...(catalog.entries as HomebrewEntry[]), ...carts.map(cartEntry)].map((entry) => ({
     ...entry,
     screenshots: entry.screenshots ?? [],
   }));

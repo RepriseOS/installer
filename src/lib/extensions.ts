@@ -13,7 +13,13 @@ import {
   catalogUrl as standardCatalog,
 } from "./catalog.ts";
 import { errorDetail } from "./errors.ts";
-import { type ExtensionDevice, type InstalledExtension, mountedDevice } from "./extensionDevice.ts";
+import {
+  type ExtensionDevice,
+  type InstalledCart,
+  type InstalledExtension,
+  mountedDevice,
+} from "./extensionDevice.ts";
+import type { HomebrewEntry } from "./homebrew.ts";
 import { appendSessionLog } from "./sessionLog.ts";
 
 type StepStatus = "pending" | "checking" | "passed" | "failed";
@@ -41,6 +47,7 @@ export interface ExtensionsState {
     installed: InstalledExtension[];
     apps?: { id: string; version: string }[];
     games?: { id: string; version: string }[];
+    carts?: InstalledCart[];
     unrecognized?: string[];
     error?: string;
   };
@@ -471,6 +478,73 @@ export async function changeHomebrew(
   ]);
 }
 
+/** The games whose licence is on the iPod since the installer started. */
+const licensed = new Set<string>();
+
+type CartEntry = HomebrewEntry & { cart: NonNullable<HomebrewEntry["cart"]> };
+
+const cartLicence = ({ repo, cart }: CartEntry) => ({
+  cartId: cart.id,
+  licence: cart.licence,
+  repository: `https://github.com/${repo}`,
+  notice: cart.notice,
+  text: cart.text,
+});
+
+/** Installs, updates or, without an entry, removes a PodBox Arcade game. */
+export async function changeCart(
+  type: "app" | "game",
+  id: string,
+  cartId: string,
+  entry?: CartEntry & { package: NonNullable<HomebrewEntry["package"]> },
+) {
+  const token = state.device.info?.token;
+  if (!token || operationRunning()) return;
+  const installed = state.device.carts?.some(
+    (copy) => copy.kind === type && copy.cartId === cartId,
+  );
+  const kind = entry ? (installed ? "update" : "install") : "remove";
+  await runSteps(`${type}/${id}`, kind, [
+    {
+      label: entry ? `Download, verify and install ${type}` : `Remove ${type}`,
+      run: async () => {
+        if (!entry) {
+          await invoke("remove_cart", { token, kind: type, cartId });
+          licensed.clear();
+          return;
+        }
+        const { url, size, sha256 } = entry.package;
+        await invoke("install_cart", {
+          token,
+          kind: type,
+          cart: { id, url, size, sha256 },
+          licence: cartLicence(entry),
+        });
+      },
+    },
+  ]);
+}
+
+/** Adds the licences of catalog games that were copied to the iPod by hand, and
+ * replaces those that changed in the catalog. */
+export async function licenseCarts(entries: HomebrewEntry[]) {
+  const token = state.device.info?.token;
+  if (!token || operationRunning()) return;
+  for (const copy of state.device.carts ?? []) {
+    const entry = entries.find((item): item is CartEntry => item.cart?.id === copy.cartId);
+    const key = `${token}/${copy.kind}/${copy.cartId}/${copy.sha256}`;
+    if (entry?.package?.sha256 !== copy.sha256 || licensed.has(key)) continue;
+    if (operationRunning()) return;
+    licensed.add(key);
+    try {
+      await invoke("license_cart", { token, licence: cartLicence(entry) });
+    } catch (error) {
+      licensed.delete(key);
+      appendSessionLog(`Could not add the licence of ${copy.name}: ${errorDetail(error)}`);
+    }
+  }
+}
+
 export async function updateAll(ids?: string[]) {
   const token = state.device.info?.token;
   for (const entry of availableUpdates()) {
@@ -550,6 +624,7 @@ async function refreshDevice(signal?: AbortSignal) {
             installed: snapshot.installed,
             games: snapshot.games,
             apps: snapshot.apps,
+            carts: snapshot.carts,
             unrecognized: snapshot.unrecognized,
           }
         : { status: "absent", info: null, installed: [] },
