@@ -16,6 +16,7 @@ import {
 import { mountedDevice } from "../src/lib/extensionDevice.ts";
 import {
   availableUpdates,
+  changeCart,
   changeHomebrew,
   checkExtensionMounts,
   configureExtensions,
@@ -25,13 +26,15 @@ import {
   installExtension,
   installedCompatibility,
   installedVersion,
+  licenseCarts,
   loadExtensions,
   refreshCatalog,
   removeExtension,
   setStartup,
   updateAll,
 } from "../src/lib/extensions.ts";
-import { marketplace } from "../src/lib/marketplace.ts";
+import { parseHomebrewCatalog } from "../src/lib/homebrew.ts";
+import { homebrewNeeded, marketplace } from "../src/lib/marketplace.ts";
 
 const base = "https://example.test/catalog/catalog-v1.json";
 const packages = new Map();
@@ -676,6 +679,137 @@ test("marketplace keeps dev installs, updates and removals in the chosen section
   assert.deepEqual(view("app", "installed").items, []);
   assert.equal(view("game", "installed").items[0].installed, "0.2.0");
   assert.equal(getExtensionsState().restartNeeded, false);
+});
+
+function cartCatalog(sha256, version = "1.0") {
+  const loop = {
+    id: "loop",
+    name: "Loop",
+    kind: "game",
+    repo: "someone/loop",
+    path: "",
+    distribution: "cart",
+    author: "Someone",
+    license: ["0BSD", "CC-BY-NC-SA-4.0"],
+    notice: "Levels by Someone Else",
+    cart_id: "00112233445566aa",
+    version,
+    release: "https://example.test/tag/v1",
+    package: { url: "https://example.test/loop.pbg", size: 9, sha256 },
+    license_text: "The licence",
+    source_url: "https://example.test/loop",
+    screenshots: [],
+  };
+  const unread = { ...loop, id: "unread", cart_id: "00112233445566bb", license_text: undefined };
+  return parseHomebrewCatalog({ schema: 1, entries: [], carts: [loop, unread] });
+}
+
+test("Arcade games install, update by content and keep hand-made copies removable", async (t) => {
+  const previous = globalThis.window;
+  const tauri = globalThis.isTauri;
+  globalThis.window = { crypto: globalThis.crypto };
+  globalThis.isTauri = true;
+  t.after(() => {
+    globalThis.window = previous;
+    globalThis.isTauri = tauri;
+  });
+  const calls = [];
+  async function connect(scenario) {
+    const backend = createMockBackend(findScenario(scenario), async () => {});
+    mockIPC((command, args) => {
+      if (command.endsWith("_cart")) calls.push([command, args]);
+      return backend.invoke(command, args);
+    });
+    configureExtensions({ device: mountedDevice, fetch: fakeFetch(), catalogUrl: base });
+    await loadExtensions();
+  }
+  const view = (entries, tab) =>
+    marketplace(getExtensionsState(), entries, {
+      section: "game",
+      tab,
+      query: "",
+      category: "all",
+      compatibleOnly: false,
+    });
+
+  // Installers before Arcade games and catalogs without them both keep working.
+  assert.deepEqual(parseHomebrewCatalog({ schema: 1, entries: [] }), []);
+
+  await connect("extensions-marketplace");
+  const first = cartCatalog("11".repeat(32));
+  assert.equal(homebrewNeeded(getExtensionsState(), first[0]), "Homebrew 0.3.0");
+  assert.equal(homebrewNeeded(getExtensionsState()), undefined);
+
+  await connect("extensions-arcade");
+  assert.equal(homebrewNeeded(getExtensionsState(), first[0]), undefined);
+  assert.equal(first[1].package, null);
+
+  // Not in the catalog.
+  const [unknown] = view([], "installed").items;
+  assert.equal(unknown.id, "00112233445566aa");
+  assert.equal(unknown.cart.name, "My Game");
+
+  // The same file as in the catalog: installed, and only the licence is added.
+  assert.equal(view(first, "installed").items[0].id, "loop");
+  assert.equal(view(first, "updates").updateCount, 0);
+  await licenseCarts(first);
+  await licenseCarts(first);
+  assert.deepEqual(calls.splice(0), [
+    [
+      "license_cart",
+      {
+        token: "mock",
+        licence: {
+          cartId: "00112233445566aa",
+          licence: "0BSD, CC-BY-NC-SA-4.0",
+          repository: "https://github.com/someone/loop",
+          notice: "Levels by Someone Else",
+          text: "The licence",
+        },
+      },
+    ],
+  ]);
+
+  // Another file with the same version is an update.
+  const second = cartCatalog("22".repeat(32));
+  await licenseCarts(second);
+  assert.equal(calls.length, 0);
+  assert.equal(view(second, "updates").updateCount, 1);
+  // A copy newer than the catalog is none.
+  for (const [version, count] of [
+    ["0.9", 0],
+    ["v0.9", 0],
+    ["v1.1", 1],
+    ["beta", 1],
+  ])
+    assert.equal(view(cartCatalog("22".repeat(32), version), "updates").updateCount, count);
+  const { cart, ...entry } = second[0];
+  await changeCart("game", "loop", cart.id, { ...entry, cart });
+  assert.equal(getExtensionsState().operations["game/loop"].kind, "update");
+  assert.equal(calls.pop()[1].cart.sha256, "22".repeat(32));
+  assert.equal(view(second, "updates").updateCount, 0);
+
+  // A folder with the name of the game is another item.
+  const state = getExtensionsState();
+  const games = [{ id: "loop", version: "3.0" }];
+  const { items } = marketplace({ ...state, device: { ...state.device, games } }, second, {
+    section: "game",
+    tab: "installed",
+    query: "",
+    category: "all",
+    compatibleOnly: false,
+  });
+  assert.deepEqual(
+    items.map((item) => [item.id, item.installed, !!item.cart, !!item.entry]),
+    [
+      ["loop", "3.0", false, false],
+      ["loop", "1.0", true, true],
+    ],
+  );
+
+  await changeCart("game", "loop", cart.id);
+  assert.deepEqual(view(second, "installed").items, []);
+  assert.equal(view(second, "browse").items.length, 2);
 });
 
 test("older extension scenarios retain library and compatibility information in Installed", async () => {

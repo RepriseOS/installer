@@ -1,13 +1,13 @@
 import React from "react";
 import { formatSize } from "../../lib/catalog";
 import {
+  changeCart,
   changeHomebrew,
   type ExtensionsState,
-  installedCompatibility,
   operationRunning,
 } from "../../lib/extensions";
 import { type HomebrewEntry, homebrewFolders } from "../../lib/homebrew";
-import { type HomebrewItem, homebrewItem } from "../../lib/marketplace";
+import { type HomebrewItem, homebrewItem, homebrewNeeded } from "../../lib/marketplace";
 import { Button } from "../ui/Button";
 import { ExtensionIcon } from "../ui/ExtensionIcon";
 import { ExternalLink } from "../ui/ExternalLink";
@@ -37,41 +37,57 @@ function Artwork({ entry, size = 40 }: { entry?: HomebrewEntry; size?: number })
 }
 
 function Actions({ state, item, installedTab, detail }: ItemProps & { detail?: boolean }) {
-  const { id, kind, entry, installed, update } = item;
+  const { id, kind, entry, installed, update, cart } = item;
   const operation = state.operations[`${kind}/${id}`];
   const busy = operationRunning(state) || state.device.status !== "ready";
-  const compatible = installedCompatibility("homebrew", state)?.compatible;
+  const needed = homebrewNeeded(state, entry);
   const download =
     entry?.package && entry.version ? { ...entry.package, version: entry.version } : null;
+  const present = !!(installed || cart);
+
+  function install() {
+    if (entry?.cart && entry.package)
+      void changeCart(kind, id, entry.cart.id, {
+        ...entry,
+        cart: entry.cart,
+        package: entry.package,
+      });
+    else if (download) void changeHomebrew(kind, id, download);
+  }
+
+  function remove() {
+    if (cart) void changeCart(kind, id, cart.cartId);
+    else void changeHomebrew(kind, id);
+  }
   if (operation?.status === "running") return <OperationProgress kind={operation.kind} />;
 
   return (
     <div className="relative flex max-w-64 flex-col items-end gap-1.5 text-right text-xs">
       <div className="flex items-center gap-2">
-        {installed && (detail || (installedTab && !update)) && (
-          <Button.Root size="compact" disabled={busy} onClick={() => void changeHomebrew(kind, id)}>
+        {present && (detail || (installedTab && !update)) && (
+          <Button.Root size="compact" disabled={busy} onClick={remove}>
             Remove
           </Button.Root>
         )}
-        {download && (!installed || update) && (
+        {download && (!present || update) && (
           <Button.Root
             size="compact"
             intent={detail ? "primary" : "neutral"}
             className="min-w-20"
-            disabled={busy || !compatible}
-            onClick={() => void changeHomebrew(kind, id, download)}
+            disabled={busy || !!needed}
+            onClick={install}
           >
-            {installed ? "Update" : "Install"}
+            {present ? "Update" : "Install"}
           </Button.Root>
         )}
-        {!installed && !download && <span className="text-muted">Source only</span>}
-        {installed && !detail && !installedTab && !update && (
+        {!present && !download && <span className="text-muted">Source only</span>}
+        {present && !detail && !installedTab && !update && (
           <span className="text-ok">Installed</span>
         )}
       </div>
       {installed && detail && <span className="text-body">Version {installed} installed</span>}
-      {download && (!installed || update) && state.device.info && !compatible && (
-        <span className="text-warning">Requires Homebrew</span>
+      {download && (!present || update) && state.device.info && needed && (
+        <span className="text-warning">Requires {needed}</span>
       )}
       {detail && !state.device.info && (
         <span className="text-body">Connect your iPod to install.</span>
@@ -91,15 +107,17 @@ export function HomebrewRow({
   onOpen,
   installedTab,
 }: ItemProps & { onOpen: (origin: DOMRect) => void }) {
-  const { entry, kind, installed, id, update } = item;
+  const { entry, kind, installed, id, update, cart } = item;
   return (
     <li className="catalog-row">
       <Artwork entry={entry} />
       <div className="min-w-0 flex-1">
-        <CatalogTitle onOpen={entry ? onOpen : undefined}>{entry?.name ?? id}</CatalogTitle>
+        <CatalogTitle onOpen={entry ? onOpen : undefined}>
+          {entry?.name ?? cart?.name ?? id}
+        </CatalogTitle>
         <span className="ml-2.5 text-xs text-body">
           {installed ?? entry?.version}
-          {update && ` → ${entry?.version}`}
+          {update && entry?.version !== installed && ` → ${entry?.version}`}
         </span>
         <p className="mt-0.5 truncate text-xs leading-5 text-body">
           {kind === "app" ? "App" : "Game"}
@@ -137,6 +155,7 @@ export function HomebrewDetails({
         <p className="mt-1 text-[13px] text-body">
           {entry.kind === "app" ? "App" : "Game"}
           {entry.version && ` · Version ${entry.version}`}
+          {entry.author && ` · ${entry.author}`}
         </p>
       }
       actions={<Actions item={item} state={state} detail />}
@@ -188,11 +207,26 @@ export function HomebrewDetails({
             <dt>Installs to</dt>
             <dd className="font-mono text-xs break-all">
               {homebrewFolders[entry.kind]}
-              {entry.id}/
+              {entry.id}
+              {entry.cart ? ".pbg" : "/"}
             </dd>
           </>
         )}
+        {entry.cart && (
+          <>
+            <dt>License</dt>
+            <dd>{entry.cart.licence}</dd>
+          </>
+        )}
       </dl>
+      {entry.cart?.notice && (
+        <>
+          <h3 className="mt-5 text-sm font-semibold">Credits</h3>
+          <p className="mt-2 text-xs leading-5 break-words whitespace-pre-line text-body select-text">
+            {entry.cart.notice}
+          </p>
+        </>
+      )}
     </CatalogDetails>
   );
 }

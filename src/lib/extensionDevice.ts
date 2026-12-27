@@ -19,9 +19,20 @@ export interface InstalledExtension {
   sha256?: string;
 }
 
+/** A PodBox Arcade game on the iPod, from the catalog or copied there by hand. */
+export interface InstalledCart {
+  cartId: string;
+  kind: "app" | "game";
+  file: string;
+  name: string;
+  version: string;
+  sha256: string;
+}
+
 interface DeviceSnapshot {
   apps?: { id: string; version: string }[];
   games?: { id: string; version: string }[];
+  carts?: InstalledCart[];
   unrecognized?: string[];
   device: DeviceInfo;
   installed: InstalledExtension[];

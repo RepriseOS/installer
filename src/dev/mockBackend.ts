@@ -1,5 +1,6 @@
 import type { Backend, EventChannel } from "../lib/backend.ts";
 import { catalogUrl } from "../lib/catalog.ts";
+import type { InstalledCart } from "../lib/extensionDevice.ts";
 import { simulateChecks, type Wait } from "./checks.ts";
 import { mockDevice, mockFirmware, mockPackage } from "./fixtures.ts";
 import { simulateInstallation, simulateUninstall, simulateUpdate } from "./progress.ts";
@@ -28,6 +29,9 @@ export function createMockBackend(
     app: new Map((scenario.extensions?.apps ?? []).map((item) => [item.id, item])),
     game: new Map((scenario.extensions?.games ?? []).map((item) => [item.id, item])),
   };
+  const carts = new Map(
+    (scenario.extensions?.carts ?? []).map((cart) => [`${cart.kind}/${cart.cartId}`, cart]),
+  );
   let ejected = false;
   const apiText = (bytes: number[], at: number) =>
     `${bytes[at + 2] | (bytes[at + 3] << 8)}.${bytes[at] | (bytes[at + 1] << 8)}`;
@@ -182,6 +186,7 @@ export function createMockBackend(
             },
             apps: [...packages.app.values()],
             games: [...packages.game.values()],
+            carts: [...carts.values()],
             installed: [...copies.values()].map((copy: InstalledCopy) => ({
               folder: "/Reprise/Extensions/",
               firmware_id: "660eb6ff",
@@ -224,6 +229,29 @@ export function createMockBackend(
         }
         return;
       }
+      case "install_cart": {
+        const { cart, licence, kind } = args as {
+          cart: { id: string; sha256: string };
+          licence: { cartId: string };
+          kind: InstalledCart["kind"];
+        };
+        const key = `${kind}/${licence.cartId}`;
+        const known = carts.get(key);
+        carts.set(key, {
+          cartId: licence.cartId,
+          kind,
+          file: known?.file ?? `${cart.id}.pbg`,
+          name: known?.name ?? cart.id,
+          version: "1.0",
+          sha256: cart.sha256,
+        });
+        return;
+      }
+      case "remove_cart":
+        carts.delete(`${args.kind}/${args.cartId}`);
+        return;
+      case "license_cart":
+        return;
       case "remove_extension":
         copies.delete(String(args.id));
         return;

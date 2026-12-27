@@ -3,6 +3,7 @@ import { useExtensionMounts } from "../../hooks/useExtensionMounts";
 import { useHeadingFocus } from "../../hooks/useHeadingFocus";
 import {
   type ExtensionsState,
+  licenseCarts,
   loadExtensions,
   operationRunning,
   updateAll,
@@ -54,6 +55,13 @@ export function ExtensionsScreen({ onBack }: { onBack: () => void }) {
   if (!showExtensions && homebrew.state.status === "error") error = homebrew.state.error;
   const visible = tab === "browse" ? items.slice(0, limit) : items;
   const updateIds = tab === "updates" && showExtensions ? items.map((item) => item.id) : [];
+
+  const { carts } = device;
+  const catalogReady = homebrew.state.status === "ready" ? homebrew.state.entries : null;
+  const busy = operationRunning(state);
+  React.useEffect(() => {
+    if (!busy && carts?.length && catalogReady) void licenseCarts(catalogReady);
+  }, [busy, carts, catalogReady]);
 
   React.useLayoutEffect(() => {
     if (state.eject.status === "failed") list.current?.scrollTo(0, 0);
@@ -163,7 +171,8 @@ export function ExtensionsScreen({ onBack }: { onBack: () => void }) {
             )}
           <ul>
             {visible.map((item) => {
-              const key = `${item.kind}/${item.id}`;
+              const file = "cart" in item && item.cart ? `/${item.cart.file}` : "";
+              const key = `${item.kind}/${item.id}${file}`;
               const onOpen = (origin: DOMRect) => select({ kind: item.kind, id: item.id, origin });
               if (item.kind === "extension")
                 return (

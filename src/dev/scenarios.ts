@@ -1,6 +1,7 @@
 import type { Screen } from "../App";
 import type { CatalogEntry } from "../lib/catalog.ts";
 import type { CheckId, CompatibilityIssue } from "../lib/deviceChecks.ts";
+import type { InstalledCart } from "../lib/extensionDevice.ts";
 
 export interface Scenario {
   id: string;
@@ -40,6 +41,7 @@ export interface Scenario {
     installed: InstalledCopy[];
     apps?: { id: string; version: string }[];
     games?: { id: string; version: string }[];
+    carts?: InstalledCart[];
   };
   /** Changes the live catalog before the installer reads it. */
   catalog?: (entries: CatalogEntry[]) => CatalogEntry[];
@@ -488,6 +490,29 @@ export const scenarios: Scenario[] = [
       sdkFloor: "2.12",
       installed: [{ id: "homebrew", name: "Homebrew", version: "0.1.0", api: "2.12", sdk: "2.21" }],
       apps: [{ id: "dice", version: "0.1.0" }],
+    },
+  },
+  {
+    id: "extensions-arcade",
+    group: "Extensions",
+    label: "Arcade games",
+    screen: "extensions",
+    hint: "My Game was copied to the iPod by hand and is not in the catalog.",
+    extensions: {
+      modelNumber: "MC297",
+      api: "2.58",
+      sdkFloor: "2.12",
+      installed: [{ id: "homebrew", name: "Homebrew", version: "0.3.0", api: "2.58", sdk: "2.58" }],
+      carts: [
+        {
+          cartId: "00112233445566aa",
+          kind: "game",
+          file: "mygame.pbg",
+          name: "My Game",
+          version: "1.0",
+          sha256: "11".repeat(32),
+        },
+      ],
     },
   },
   {
