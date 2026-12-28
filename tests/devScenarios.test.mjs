@@ -109,6 +109,13 @@ test("connection scenarios cover absent, non-DFU, multiple and inaccessible devi
   await assert.rejects(backend.invoke("discover_devices"), /access denied/);
 });
 
+test("firmware preview offers a newer prerelease only on Beta", async () => {
+  const backend = createMockBackend(findScenario("firmware-channel"), immediate);
+  const prepare = (channel) => backend.invoke("prepare_package", { source: { channel } });
+  assert.match((await prepare("beta")).version, /-beta\./);
+  assert.doesNotMatch((await prepare("stable")).version, /-/);
+});
+
 test("firmware and package failures reject through their service commands", async () => {
   for (const scenario of scenarios.filter((item) => item.firmwareError || item.packageError)) {
     const backend = createMockBackend(scenario, immediate);

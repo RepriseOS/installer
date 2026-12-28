@@ -114,6 +114,10 @@ export function createMockBackend(
         if (scenario.packageError) throw new Error(scenario.packageError);
         return {
           ...mockPackage,
+          version:
+            (args.source as { channel?: string } | undefined)?.channel === "beta"
+              ? "0.1.2-beta.1"
+              : mockPackage.version,
           filename: command === "choose_local_package" ? "repriseos.zip" : null,
         };
       case "install":

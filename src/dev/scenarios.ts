@@ -223,12 +223,18 @@ export const scenarios: Scenario[] = [
     cleanupFailure: "The iPod did not return to idle DFU. Reconnect your iPod in DFU mode.",
   },
   {
+    id: "firmware-channel",
+    group: "Firmware and downloads",
+    label: "Install or Update RepriseOS",
+    screen: "firmware",
+  },
+  {
     id: "local-package",
     group: "Firmware and downloads",
     label: "Local package selected",
     screen: "firmware",
     localPackage: true,
-    hint: "Continue with the local package, change it, or switch to automatic download.",
+    hint: "Change the ZIP or switch to Stable or Beta.",
   },
   {
     id: "invalid-ipsw",

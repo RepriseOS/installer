@@ -5,7 +5,7 @@ mod tests;
 use crate::firmware::FirmwareState;
 use reprise_bundle::{TrustedKey, VerifiedBundle};
 use reprise_device::firmware::Firmware;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
@@ -15,6 +15,14 @@ const RELEASE_PUBLIC_KEY: &str = "9d5d7c2777bd4e22ebac4d759effe8625c1b91b5a3e6ae
 
 #[derive(Default)]
 pub struct PackageState(pub Mutex<Option<Arc<VerifiedBundle>>>);
+
+#[derive(Deserialize)]
+#[serde(tag = "channel", rename_all = "lowercase")]
+pub enum PackageSource {
+    Stable,
+    Beta,
+    Local { digest: String },
+}
 
 #[derive(Serialize)]
 pub struct PackageInfo {
@@ -94,7 +102,7 @@ pub async fn choose_local_package(app: AppHandle) -> Result<Option<PackageInfo>,
 #[tauri::command]
 pub async fn prepare_package(
     app: AppHandle,
-    local_digest: Option<String>,
+    source: PackageSource,
     firmware_sha256: Option<String>,
 ) -> Result<PackageInfo, String> {
     let operation = app
@@ -120,17 +128,21 @@ pub async fn prepare_package(
             Some(ipsw) => ipsw.metadata.target().map_err(|e| e.to_string())?,
             None => reprise_device::firmware::current(),
         };
-        if let Some(digest) = local_digest {
-            let bundle = selected
-                .as_ref()
-                .filter(|b| b.digest() == digest)
-                .ok_or("Choose the local package again.")?;
-            require_target(&bundle.manifest().compatibility, target)?;
-            return package_info(bundle, None);
-        }
+        let include_prereleases = match source {
+            PackageSource::Stable => false,
+            PackageSource::Beta => true,
+            PackageSource::Local { digest } => {
+                let bundle = selected
+                    .as_ref()
+                    .filter(|b| b.digest() == digest)
+                    .ok_or("Choose the local package again.")?;
+                require_target(&bundle.manifest().compatibility, target)?;
+                return package_info(bundle, None);
+            }
+        };
         let url = match option_env!("REPRISE_BUNDLE_MANIFEST_URL") {
             Some(url) => url.to_owned(),
-            None => releases::latest_manifest_url(&target.target)?,
+            None => releases::latest_manifest_url(&target.target, include_prereleases)?,
         };
         let key = option_env!("REPRISE_BUNDLE_PUBLIC_KEY").unwrap_or(RELEASE_PUBLIC_KEY);
         let key = TrustedKey::from_hex(key).map_err(|e| e.to_string())?;
@@ -143,6 +155,12 @@ pub async fn prepare_package(
             reprise_bundle::fetch(&url, None, &key, &cache, env!("CARGO_PKG_VERSION"))
                 .map_err(|e| e.to_string())?;
         require_target(&bundle.manifest().compatibility, target)?;
+        if !include_prereleases
+            && !semver::Version::parse(&bundle.manifest().version)
+                .is_ok_and(|version| version.pre.is_empty())
+        {
+            return Err("The downloaded package is not a stable RepriseOS release.".into());
+        }
         let info = package_info(&bundle, None)?;
         *selected = Some(Arc::new(bundle));
         Ok(info)

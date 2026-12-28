@@ -19,7 +19,7 @@ import { setMacDfuGuardWanted, startDeviceChecks } from "./lib/deviceChecks";
 import { errorDetail } from "./lib/errors";
 import type { FirmwareInfo } from "./lib/firmware";
 import { startInstallation, startUninstall } from "./lib/installation";
-import type { PackageInfo } from "./lib/package";
+import type { PackageInfo, PackageSource } from "./lib/package";
 import { appendSessionLog } from "./lib/sessionLog";
 import { getUpdateState, subscribeToUpdates, updateIsBusy } from "./lib/updates";
 import "./App.css";
@@ -69,8 +69,10 @@ const App: React.FC<AppProps> = ({ initial }) => {
     }
   });
   const [firmware, setFirmware] = React.useState<FirmwareInfo | null>(initial?.firmware ?? null);
-  const [localPackage, setLocalPackage] = React.useState<PackageInfo | null>(
-    initial?.localPackage ?? null,
+  const [source, setSource] = React.useState<PackageSource>(
+    initial?.localPackage
+      ? { channel: "local", file: initial.localPackage }
+      : { channel: "stable" },
   );
   const [preparedPackage, setPreparedPackage] = React.useState(initial?.preparedPackage ?? null);
   const [mode, setMode] = React.useState<Mode>(initial?.mode ?? "install");
@@ -122,7 +124,7 @@ const App: React.FC<AppProps> = ({ initial }) => {
               appendSessionLog("New setup started.");
               setMode("install");
               setFirmware(null);
-              setLocalPackage(null);
+              setSource({ channel: "stable" });
               setPreparedPackage(null);
               setScreen(disclaimerAcknowledged ? "firmware" : "disclaimer");
             }}
@@ -130,7 +132,7 @@ const App: React.FC<AppProps> = ({ initial }) => {
               appendSessionLog("Uninstall setup started.");
               setMode("uninstall");
               setKeepFiles(false);
-              setLocalPackage(null);
+              setSource({ channel: "stable" });
               setPreparedPackage(null);
               setScreen("uninstall");
             }}
@@ -158,8 +160,8 @@ const App: React.FC<AppProps> = ({ initial }) => {
         return (
           <FirmwareScreen
             file={firmware}
-            localPackage={localPackage}
-            onSelectPackage={setLocalPackage}
+            source={source}
+            onSelectSource={setSource}
             onSelect={(file) => {
               setFirmware(file);
               if (file) {
@@ -173,8 +175,8 @@ const App: React.FC<AppProps> = ({ initial }) => {
       case "uninstall":
         return (
           <UninstallScreen
-            localPackage={localPackage}
-            onSelectPackage={setLocalPackage}
+            source={source}
+            onSelectSource={setSource}
             keepFiles={keepFiles}
             onKeepFiles={setKeepFiles}
             onContinue={packageReady}

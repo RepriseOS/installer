@@ -15,8 +15,8 @@ Download RepriseOS Installer from [the website](https://repriseos.com/download/)
 or [GitHub releases](https://github.com/RepriseOS/installer/releases).
 Choose **Install or Update** and select **`iPod_38.2.0.5.ipsw`** for any
 supported model, even if the iPod runs older Apple firmware.
-Follow the DFU instructions in the app. The installer downloads and verifies the
-latest RepriseOS package.
+**Stable** downloads the latest stable release. **Beta** includes prereleases.
+Choose **Local package** to use a RepriseOS ZIP. Follow the DFU instructions in the app.
 
 On macOS, the installer keeps the system from moving the iPod out of DFU mode
 while the DFU, checks and installation screens are shown: it sets the

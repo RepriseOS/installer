@@ -8,19 +8,30 @@ globalThis.isTauri = true;
 
 for (const firmwareSha256 of ["ipsw-hash", null]) {
   const mode = firmwareSha256 ? "install" : "uninstall";
-  test(`${mode} prepares automatic and local packages with the expected firmware choice`, async () => {
-    for (const localPackage of [null, { digest: "local-hash" }]) {
+  test(`${mode} sends the selected channel and only the local file's digest`, async () => {
+    const sources = [{ channel: "stable" }, { channel: "local", digest: "local-hash" }];
+    if (firmwareSha256) sources.push({ channel: "beta" });
+    for (const source of sources) {
       mockIPC((command, args) => {
         assert.equal(command, "prepare_package");
-        assert.deepEqual(args, {
-          firmwareSha256,
-          localDigest: localPackage?.digest ?? null,
-        });
+        assert.deepEqual(args, { firmwareSha256, source });
         return { digest: "ready-hash" };
       });
-      assert.deepEqual(await preparePackage(firmwareSha256, localPackage), {
+      const selection =
+        source.channel === "local"
+          ? { channel: "local", file: { filename: "repriseos.zip", digest: source.digest } }
+          : source;
+      assert.deepEqual(await preparePackage(firmwareSha256, selection), {
         digest: "ready-hash",
       });
     }
   });
 }
+
+test("a missing local ZIP never starts a download", async () => {
+  mockIPC(() => assert.fail("Unexpected package request"));
+  await assert.rejects(
+    preparePackage("ipsw-hash", { channel: "local", file: null }),
+    /Choose a local package/,
+  );
+});

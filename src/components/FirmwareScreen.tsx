@@ -108,7 +108,7 @@ const FirmwareScreen: React.FC<IFirmwareScreenProps> = ({
       <InstallerScreen.Icon />
       <InstallerScreen.Title id="firmware-title">Install or Update RepriseOS</InstallerScreen.Title>
       <InstallerScreen.Description>
-        Choose the Apple firmware file for your iPod classic.
+        Choose your Apple firmware file and RepriseOS channel.
       </InstallerScreen.Description>
       <div className="setup-summary">
         <IpodIcon size={56} />
@@ -157,6 +157,7 @@ const FirmwareScreen: React.FC<IFirmwareScreenProps> = ({
         </AnimatePresence>
       </div>
       <PackageControls
+        showChannels
         selection={selection}
         onBack={onBack}
         disabled={choosingFirmware}

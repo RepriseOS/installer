@@ -1,5 +1,6 @@
 import React from "react";
 import App from "../App";
+import { SegmentedControl } from "../components/ui/SegmentedControl";
 import { installDevelopmentBackend, savePreviewDebugZip } from "../lib/backend.ts";
 import { startDeviceChecks } from "../lib/deviceChecks.ts";
 import { startInstallation, startUninstall } from "../lib/installation.ts";
@@ -26,8 +27,15 @@ function selectScenario(id: string) {
   location.assign(url);
 }
 
+const appearances = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+] as const;
+
 function AppearanceSwitch() {
-  const [appearance, setAppearance] = React.useState(() => {
+  type Appearance = (typeof appearances)[number]["value"];
+  const [appearance, setAppearance] = React.useState<Appearance>(() => {
     const choice = new URLSearchParams(location.search).get("appearance");
     return choice === "light" || choice === "dark" ? choice : "system";
   });
@@ -38,7 +46,7 @@ function AppearanceSwitch() {
     };
   }, [appearance]);
 
-  function choose(value: "light" | "dark" | "system") {
+  function choose(value: Appearance) {
     const url = new URL(location.href);
     if (value === "system") url.searchParams.delete("appearance");
     else url.searchParams.set("appearance", value);
@@ -47,20 +55,13 @@ function AppearanceSwitch() {
   }
 
   return (
-    <fieldset className="flex divide-x divide-line rounded-md border border-line shadow-xs">
-      <legend className="sr-only">Appearance</legend>
-      {(["system", "light", "dark"] as const).map((value) => (
-        <button
-          type="button"
-          className="glass-button-neutral cursor-pointer px-2.5 py-1.5 capitalize first-of-type:rounded-l-md last:rounded-r-md focus-visible:outline-focus aria-pressed:bg-accent aria-pressed:bg-none aria-pressed:text-on-accent"
-          aria-pressed={appearance === value}
-          key={value}
-          onClick={() => choose(value)}
-        >
-          {value}
-        </button>
-      ))}
-    </fieldset>
+    <SegmentedControl
+      className="h-6"
+      label="Appearance"
+      options={appearances}
+      value={appearance}
+      onChange={choose}
+    />
   );
 }
 
@@ -68,44 +69,56 @@ export function DevPanel() {
   return (
     <div className="grid h-full grid-rows-[auto_minmax(0,1fr)]">
       <aside
-        className="border-b border-line bg-toolbar p-3 text-xs text-ink"
+        className="border-b border-line bg-toolbar px-3 py-1.5 text-xs text-ink"
         aria-label="Development scenarios"
       >
-        <div className="flex flex-wrap items-center gap-3">
-          <label htmlFor="dev-scenario" className="font-bold">
-            Dev scenarios
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="dev-scenario" className="font-medium">
+            Scenario
           </label>
-          <select
-            id="dev-scenario"
-            value={scenario.id}
-            onChange={(event) => selectScenario(event.target.value)}
-            className="max-w-full rounded border border-line bg-panel p-2"
-          >
-            {[...new Set(scenarios.map((item) => item.group))].map((group) => (
-              <optgroup key={group} label={group}>
-                {scenarios
-                  .filter((item) => item.group === group)
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
+          <div className="relative w-72 max-w-full">
+            <select
+              id="dev-scenario"
+              value={scenario.id}
+              onChange={(event) => selectScenario(event.target.value)}
+              className="h-6 w-full cursor-pointer appearance-none truncate rounded-[5px] border border-line bg-panel pr-6 pl-2 focus-visible:outline-focus"
+            >
+              {[...new Set(scenarios.map((item) => item.group))].map((group) => (
+                <optgroup key={group} label={group}>
+                  {scenarios
+                    .filter((item) => item.group === group)
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 10 6"
+              className="pointer-events-none absolute top-1/2 right-2 w-2.5 -translate-y-1/2 text-body"
+            >
+              <path d="m1 1 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+          </div>
           <button
             type="button"
-            className="rounded border border-line px-3 py-2"
+            className="glass-button glass-button-neutral h-6 rounded-[5px] border border-line px-2.5 focus-visible:outline-focus"
             onClick={() => location.reload()}
           >
             Replay
           </button>
           <AppearanceSwitch />
-          <a href={location.pathname} className="ml-auto underline">
+          <a
+            href={location.pathname}
+            className="ml-auto rounded-sm px-1 py-1 text-body underline-offset-2 hover:text-ink hover:underline focus-visible:outline-focus"
+          >
             Exit preview
           </a>
         </div>
-        {scenario.hint && <p className="mt-2 text-body">{scenario.hint}</p>}
+        {scenario.hint && <p className="mt-1 text-body">{scenario.hint}</p>}
       </aside>
       <App
         initial={{

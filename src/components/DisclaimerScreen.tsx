@@ -14,9 +14,8 @@ const DisclaimerScreen: React.FC<IDisclaimerScreenProps> = ({ onContinue, onQuit
       <InstallerScreen.Symbol kind="warning" />
       <InstallerScreen.Title id="disclaimer-title">Before you install</InstallerScreen.Title>
       <InstallerScreen.Description>
-        You’re installing unfinished software.{" "}
-        <strong className="font-bold text-ink">You are a beta tester.</strong>
-        <br className="hidden sm:block" /> Your iPod could lose data or stop working permanently.
+        Installing custom firmware carries some risk. If something goes wrong, you could lose data
+        or need to restore your iPod.
       </InstallerScreen.Description>
       <div className="mx-auto mt-5 max-w-116 border-y border-line px-2 py-4">
         <p className="mx-auto max-w-124 text-[13px] leading-[1.85] text-body">
