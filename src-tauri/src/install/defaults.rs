@@ -7,7 +7,7 @@ use super::{
 };
 use crate::extensions::catalog::{Catalog, Release, Selection, Store};
 use reprise_bundle::{assembly, VerifiedBundle};
-use reprise_device::{ExtensionInventory, StorageReport};
+use reprise_device::{DiskExtension, ExtensionInventory, StorageReport, UploadOptions};
 use semver::Version;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -27,6 +27,8 @@ pub(super) struct Prepared {
     record: bool,
     /// The generation of defaults this install offers, when the disk has an older one.
     offered: Option<u32>,
+    /// Extensions on the disk that another one of this install or the disk replaces.
+    replaced: Vec<String>,
     warn: bool,
     summary: Vec<String>,
 }
@@ -36,6 +38,7 @@ impl Prepared {
         Migration {
             record: self.record,
             offered: self.offered,
+            replaced: self.replaced.clone(),
             summary: self.summary.clone(),
             check_extensions: self.warn,
             files: self
@@ -66,6 +69,8 @@ struct Plan<'a> {
     /// Defaults that joined after those this disk was offered.
     added: Vec<String>,
     generation: u32,
+    /// The helper can delete an extension.
+    can_remove: bool,
 }
 
 impl<'a> Plan<'a> {
@@ -75,6 +80,34 @@ impl<'a> Plan<'a> {
         if self.inventory.migrated && !present && self.added.iter().any(|new| new == id) {
             prepared.offered = None;
         }
+    }
+
+    /// The extension that replaces a catalog copy on the disk. Custom copies stay, and
+    /// so do copies with a path that the helper refuses.
+    fn replacement(&self, copy: &DiskExtension) -> Option<&'a str> {
+        let sha = copy.sha256.as_deref()?;
+        self.catalog.identify(&copy.id, sha)?;
+        let options = UploadOptions {
+            destination: copy.path.clone(),
+            overwrite: false,
+        };
+        let removable = self.can_remove
+            && copy.path.starts_with("/Reprise/Extensions/")
+            && options.validate().is_ok();
+        self.catalog.replacement(&copy.id).filter(|_| removable)
+    }
+
+    /// The disk holds the release of `id` that this install selects.
+    fn current(&self, id: &str) -> bool {
+        let mut copies = self.inventory.files.iter().filter(|f| f.id == id);
+        let (Some(copy), None) = (copies.next(), copies.next()) else {
+            return false;
+        };
+        copy.path.starts_with("/Reprise/Extensions/")
+            && self
+                .selected
+                .get(id)
+                .is_some_and(|r| copy.sha256.as_deref() == Some(r.package.sha256.as_str()))
     }
 
     fn candidate(&self, id: &str) -> std::result::Result<Option<&'a Release>, String> {
@@ -116,7 +149,12 @@ impl<'a> Plan<'a> {
         Ok(Some(release))
     }
 
-    fn resolve(&self, prepared: &mut Prepared) -> Result<Vec<(String, &'a Release, bool)>> {
+    /// `leaving` are the paths of the extensions that this install replaces.
+    fn resolve(
+        &self,
+        leaving: &BTreeSet<&str>,
+        prepared: &mut Prepared,
+    ) -> Result<Vec<(String, &'a Release, bool)>> {
         let mut planned: BTreeMap<String, (&Release, bool)> = BTreeMap::new();
         let mut roots = BTreeSet::new();
         if !self.inventory.migrated {
@@ -124,7 +162,9 @@ impl<'a> Plan<'a> {
         }
         roots.extend(self.added.iter().cloned());
         for f in &self.inventory.files {
-            if f.id.is_empty() {
+            if leaving.contains(f.path.as_str()) {
+                // It goes once its replacement is on the disk.
+            } else if f.id.is_empty() {
                 prepared.warn(format!("Preserving unrecognized file {}", f.path));
             } else {
                 roots.insert(f.id.clone());
@@ -191,6 +231,34 @@ impl<'a> Plan<'a> {
         available: u64,
         mut fetch: impl FnMut(&str, &Release) -> Result<Vec<u8>>,
     ) -> Result<Prepared> {
+        let mut leaving: BTreeMap<&str, &str> = self
+            .inventory
+            .files
+            .iter()
+            .filter_map(|f| Some((f.path.as_str(), self.replacement(f)?)))
+            .collect();
+        loop {
+            let paths = leaving.keys().copied().collect();
+            let mut result = self.attempt(&paths, available, &mut fetch)?;
+            let count = leaving.len();
+            leaving.retain(|_, id| self.current(id) || result.files.iter().any(|f| f.id == *id));
+            if leaving.len() == count {
+                for (path, id) in leaving {
+                    result.summary.push(format!("{id} replaces {path}"));
+                    result.replaced.push(path.into());
+                }
+                return Ok(result);
+            }
+            // An extension without its replacement stays and gets its own update.
+        }
+    }
+
+    fn attempt(
+        &self,
+        leaving: &BTreeSet<&str>,
+        available: u64,
+        fetch: &mut impl FnMut(&str, &Release) -> Result<Vec<u8>>,
+    ) -> Result<Prepared> {
         let mut result = Prepared {
             record: !self.inventory.migrated,
             offered: (self.generation > self.inventory.offered.max(1)).then_some(self.generation),
@@ -199,7 +267,7 @@ impl<'a> Plan<'a> {
         let mut remaining = available;
         let mut slots = 200usize.saturating_sub(self.inventory.files.len());
         let mut failed = BTreeSet::new();
-        for (id, release, required) in self.resolve(&mut result)? {
+        for (id, release, required) in self.resolve(leaving, &mut result)? {
             let (path, overwrite) = destination(&id, self.inventory)?;
             let replacing = self.inventory.files.iter().any(|f| f.id == id);
             let reserve = (release.package.size as u64).next_multiple_of(65536);
@@ -268,6 +336,7 @@ pub(super) fn prepare(
     bundle: &VerifiedBundle,
     storage: &StorageReport,
     cache: &Path,
+    can_remove: bool,
     job: &mut Job<'_>,
 ) -> Result<Prepared> {
     job.stage("resolveExtensions", "Checking extension updates")?;
@@ -307,6 +376,7 @@ pub(super) fn prepare(
             Vec::new()
         },
         generation: policy.generation(),
+        can_remove,
     };
     if !inventory.migrated && inventory.files.is_empty() {
         policy.required(&plan.selected)?;
@@ -328,7 +398,6 @@ pub(super) fn prepare(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use reprise_device::DiskExtension;
     use serde_json::json;
     use std::{env, fs, path::PathBuf};
 
@@ -338,17 +407,33 @@ mod tests {
         crate::extensions::tests::package_bytes(id, "1.0.0", API)
     }
 
-    /// Four extensions, all of them defaults. The last two joined in generation 2.
+    fn old_update() -> Vec<u8> {
+        crate::extensions::tests::package_bytes("old", "1.1.0", API)
+    }
+
+    /// Four defaults, and "old", which has an update and which "three" replaces. The last
+    /// two defaults joined in generation 2.
     fn catalog() -> Catalog {
-        let extensions: Vec<_> = ["one", "two", "three", "four"]
+        let extensions: Vec<_> = ["one", "two", "three", "four", "old"]
             .map(|id| {
                 let data = package(id);
                 let sha = reprise_bundle::sha256(&data);
-                json!({"id":id,"releases":[{"version":"1.0.0",
+                let mut entry = json!({"id":id,"releases":[{"version":"1.0.0",
                     "package":{"size":data.len(),"sha256":sha,"url":""},
                     "status":"available","channel":"stable","api":"2.63",
                     "firmware_id":"660eb6ff","category":"system","requires":[],
-                    "rvx":{"sdk":"2.63","manifest_version":5,"imports":{},"exports":[]}}]})
+                    "rvx":{"sdk":"2.63","manifest_version":5,"imports":{},"exports":[]}}]});
+                if id == "old" {
+                    entry["deprecated"] = json!("Part of three.");
+                    entry["replacement"] = json!("three");
+                    let data = old_update();
+                    let mut update = entry["releases"][0].clone();
+                    update["version"] = json!("1.1.0");
+                    update["package"]["size"] = json!(data.len());
+                    update["package"]["sha256"] = json!(reprise_bundle::sha256(&data));
+                    entry["releases"].as_array_mut().unwrap().insert(0, update);
+                }
+                entry
             })
             .into();
         serde_json::from_value(json!({"schema_version":2,"revision":1,"extensions":extensions}))
@@ -374,11 +459,21 @@ mod tests {
         available: u64,
         offline: Option<&str>,
     ) -> Result<(Vec<String>, Prepared)> {
+        let files = files.iter().map(|id| installed(id)).collect();
+        install_on(offered, files, available, offline)
+    }
+
+    fn install_on(
+        offered: u32,
+        files: Vec<DiskExtension>,
+        available: u64,
+        offline: Option<&str>,
+    ) -> Result<(Vec<String>, Prepared)> {
         let catalog = catalog();
         let inventory = ExtensionInventory {
             migrated: offered > 0,
             offered,
-            files: files.iter().map(|id| installed(id)).collect(),
+            files,
         };
         let defaults = ["one", "two", "three", "four"].map(String::from);
         let plan = Plan {
@@ -392,9 +487,11 @@ mod tests {
                 vec![]
             },
             generation: 2,
+            can_remove: true,
         };
         let prepared = plan.prepare(available, |id, _| match offline {
             Some(missing) if missing == id => Err("offline".into()),
+            _ if id == "old" => Ok(old_update()),
             _ => Ok(package(id)),
         })?;
         let mut names: Vec<_> = prepared.files.iter().map(|f| f.id.clone()).collect();
@@ -422,6 +519,38 @@ mod tests {
         let (names, prepared) = install(1, &["one", "three"], SPACE, None).unwrap();
         assert_eq!(names, ["four"]);
         assert_eq!(prepared.offered, Some(2));
+    }
+
+    #[test]
+    fn replaced_extensions_go_once_their_replacement_is_there() {
+        let old = ["/Reprise/Extensions/old.rvx"];
+        // The update adds the replacement.
+        let (names, prepared) = install(1, &["one", "old"], SPACE, None).unwrap();
+        assert_eq!(names, ["four", "three"]);
+        assert_eq!(prepared.uploads().replaced, old);
+        assert!(prepared.offered == Some(2) && !prepared.warn);
+        // An update that ended after it did.
+        let (names, prepared) = install(1, &["one", "three", "four", "old"], SPACE, None).unwrap();
+        assert!(names.is_empty());
+        assert_eq!(prepared.replaced, old);
+        // The replacement fails, or the user removed it. "old" gets its own update.
+        let (names, prepared) = install(1, &["one", "old"], SPACE, Some("three")).unwrap();
+        assert!(names == ["old"] && prepared.replaced.is_empty() && prepared.offered.is_none());
+        let (names, prepared) = install(2, &["one", "old"], SPACE, None).unwrap();
+        assert!(names == ["old"] && prepared.replaced.is_empty());
+        // The replacement on the disk is a custom copy.
+        let mut custom = installed("three");
+        custom.sha256 = Some("0".repeat(64));
+        let (names, prepared) = install_on(2, vec![custom, installed("old")], SPACE, None).unwrap();
+        assert!(names == ["old"] && prepared.replaced.is_empty());
+        // The helper refuses the path of the old copy.
+        let mut renamed = installed("old");
+        renamed.path = "/Reprise/Extensions/Länger.rvx".into();
+        let (_, prepared) = install_on(1, vec![renamed], SPACE, None).unwrap();
+        assert!(prepared.replaced.is_empty() && prepared.offered == Some(2));
+        // A first setup beside it.
+        let (_, prepared) = install(0, &["old"], SPACE, None).unwrap();
+        assert_eq!(prepared.replaced, old);
     }
 
     #[test]
@@ -472,6 +601,7 @@ mod tests {
             defaults: &defaults,
             added: vec![],
             generation: 1,
+            can_remove: true,
         };
         let read = |id: &str, r: &Release| -> Result<Vec<u8>> {
             let file = root.join(format!("assets/{id}/{}/{id}.rvx", r.package.sha256));
@@ -530,6 +660,7 @@ mod tests {
                 defaults: &defaults,
                 added: vec![],
                 generation: 1,
+                can_remove: true,
             };
             let update = plan.prepare(10000000, read).unwrap();
             assert_eq!(update.files.len(), 1);

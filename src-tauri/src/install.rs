@@ -254,8 +254,13 @@ fn run(
             .components
             .contains_key("extension_defaults")
         {
-            prepared =
-                defaults::prepare(&bundle, &storage, &app.path().app_cache_dir()?, &mut job)?;
+            prepared = defaults::prepare(
+                &bundle,
+                &storage,
+                &app.path().app_cache_dir()?,
+                helper.supports_extension_removal(),
+                &mut job,
+            )?;
             prepared.uploads()
         } else {
             migration::plan(&bundle, storage.extensions.as_ref())?

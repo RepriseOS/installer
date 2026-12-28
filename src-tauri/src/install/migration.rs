@@ -17,6 +17,8 @@ pub(super) struct Migration<'a> {
     pub files: Vec<Upload<'a>>,
     pub record: bool,
     pub offered: Option<u32>,
+    /// Paths of the extensions to delete once `files` are on the disk.
+    pub replaced: Vec<String>,
     pub check_extensions: bool,
     pub summary: Vec<String>,
 }
@@ -69,6 +71,7 @@ pub(super) fn plan<'a>(
         summary: vec![],
         record: false,
         offered: None,
+        replaced: vec![],
         check_extensions: false,
     };
     let Some(component) = bundle.manifest().components.get("extensions") else {

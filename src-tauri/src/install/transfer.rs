@@ -121,6 +121,9 @@ pub(super) fn install(
     );
     if helper.supports_batch_upload() {
         session = upload_batch(session, helper, &uploads[..first_batch], &weights, 0, job)?;
+        for path in &migration.replaced {
+            session = remove_replaced(session, helper, path, job)?;
+        }
         if uploads.len() > first_batch {
             session = upload_batch(
                 session,
@@ -162,6 +165,31 @@ pub(super) fn install(
     })?;
     job.emit("Bootloader installer sent", None);
     Ok(InstallOutcome::InstallerSent)
+}
+
+/// Deletes an extension whose replacement is on the disk. The install goes on when that
+/// fails: the firmware starts the replacement beside it.
+fn remove_replaced(
+    session: Session,
+    helper: &UploadHelper,
+    path: &str,
+    job: &mut Job<'_>,
+) -> Result<Session> {
+    let name = path.rsplit('/').next().unwrap();
+    job.stage("uploadExtensions", &format!("Removing {name}"))?;
+    let directory = job.directory.clone();
+    let (session, gone) =
+        session
+            .remove_extension_with_log(helper, path, Some(&directory), |detail| job.log(detail))?;
+    job.emit(
+        match gone {
+            Ok(true) => format!("Removed {name}"),
+            Ok(false) => format!("Could not remove {name}"),
+            Err(error) => format!("Could not remove {name}: {error}"),
+        },
+        None,
+    );
+    Ok(session)
 }
 
 /// Sends `uploads` through one helper session and saves a report per file of every
