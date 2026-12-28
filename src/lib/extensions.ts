@@ -17,6 +17,7 @@ import {
   type ExtensionDevice,
   type InstalledCart,
   type InstalledExtension,
+  type InstalledGame,
   mountedDevice,
 } from "./extensionDevice.ts";
 import type { HomebrewEntry } from "./homebrew.ts";
@@ -45,8 +46,8 @@ export interface ExtensionsState {
     status: "idle" | "loading" | "ready" | "absent" | "error";
     info: DeviceInfo | null;
     installed: InstalledExtension[];
-    apps?: { id: string; version: string }[];
-    games?: { id: string; version: string }[];
+    apps?: InstalledGame[];
+    games?: InstalledGame[];
     carts?: InstalledCart[];
     unrecognized?: string[];
     error?: string;
@@ -472,12 +473,12 @@ export async function removeExtension(id: string) {
 export async function changeHomebrew(
   type: "app" | "game",
   id: string,
-  download?: { version: string; url: string; size: number; sha256: string },
+  download?: { version: string; url: string; size: number; sha256: string; eapp?: boolean },
 ) {
   const token = state.device.info?.token;
   if (!token || operationRunning()) return;
   const copies = type === "app" ? state.device.apps : state.device.games;
-  const installed = copies?.some((item) => item.id === id);
+  const installed = copies?.find((item) => item.id === id);
   const kind = download ? (installed ? "update" : "install") : "remove";
   await runSteps(`${type}/${id}`, kind, [
     {
@@ -485,7 +486,7 @@ export async function changeHomebrew(
       run: async () => {
         if (download)
           await invoke("install_game", { token, kind: type, game: { ...download, id } });
-        else await invoke("remove_game", { token, kind: type, id });
+        else await invoke("remove_game", { token, kind: type, id, eapp: installed?.eapp ?? false });
       },
     },
   ]);

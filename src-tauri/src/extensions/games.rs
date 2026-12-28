@@ -1,3 +1,5 @@
+mod eapp;
+
 use super::{mounts, storage, Mount, EDIT};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -56,12 +58,15 @@ struct Manifest {
 
 #[derive(Serialize)]
 pub(super) struct InstalledGame {
+    eapp: bool,
     id: String,
     version: String,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct GameDownload {
+    #[serde(default)]
+    eapp: bool,
     id: String,
     version: String,
     url: String,
@@ -155,10 +160,20 @@ pub(super) fn inventory(root: &Path, kind: Kind) -> Result<Vec<InstalledGame>> {
         if storage::directory(&entry.path()) {
             if let Ok(manifest) = read_manifest(&entry.path(), id) {
                 installed.push(InstalledGame {
+                    eapp: false,
                     id: manifest.id,
                     version: manifest.version,
                 });
             }
+        }
+    }
+    for (_, manifest) in eapp::packages(&games)? {
+        if !installed.iter().any(|item| item.id == manifest.id) {
+            installed.push(InstalledGame {
+                id: manifest.id,
+                version: manifest.version,
+                eapp: true,
+            });
         }
     }
     Ok(installed)
@@ -356,8 +371,18 @@ pub async fn install_game(token: String, kind: Kind, game: GameDownload) -> supe
         let bytes = fetch(&game.url, game.size, &game.sha256, MAX_ZIP)?;
         let _guard = EDIT.lock().map_err(|_| "Device is busy")?;
         let mount = mounts::selected(&token)?;
-        require_homebrew(&mount, None)?;
-        replace(&mount.root, kind, &game.id, Some((&bytes, &game.version)))
+        let package = Some((bytes.as_slice(), game.version.as_str()));
+        if game.eapp {
+            let api = mount.device.api.as_deref().and_then(super::catalog::api);
+            if !matches!(api, Some(v) if v >= (2 << 16 | 62)) {
+                return Err("Single-file apps require RVX API 2.62 or newer".into());
+            }
+            require_homebrew(&mount, Some(&eapp::HOMEBREW))?;
+            eapp::change(&mount.root, kind, &game.id, package)
+        } else {
+            require_homebrew(&mount, None)?;
+            replace(&mount.root, kind, &game.id, package)
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -365,10 +390,20 @@ pub async fn install_game(token: String, kind: Kind, game: GameDownload) -> supe
 }
 
 #[tauri::command]
-pub async fn remove_game(token: String, kind: Kind, id: String) -> super::Result<()> {
+pub async fn remove_game(
+    token: String,
+    kind: Kind,
+    id: String,
+    eapp: Option<bool>,
+) -> super::Result<()> {
     tauri::async_runtime::spawn_blocking(move || -> Result<()> {
         let _guard = EDIT.lock().map_err(|_| "Device is busy")?;
-        replace(&mounts::selected(&token)?.root, kind, &id, None)
+        let mount = mounts::selected(&token)?;
+        if eapp.unwrap_or(false) {
+            eapp::change(&mount.root, kind, &id, None)
+        } else {
+            replace(&mount.root, kind, &id, None)
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -378,6 +413,39 @@ pub async fn remove_game(token: String, kind: Kind, id: String) -> super::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "set REPRISE_HOMEBREW_ROOT to a checkout with 2048 and Dice releases"]
+    fn dual_format_releases() {
+        let homebrew = PathBuf::from(std::env::var_os("REPRISE_HOMEBREW_ROOT").unwrap());
+        for (port, kind, id) in [
+            ("games/2048", Kind::Game, "2048"),
+            ("apps/dice", Kind::App, "dice"),
+        ] {
+            let out = homebrew.join(port).join("build/release");
+            let zip = fs::read(out.join(format!("{id}.zip"))).unwrap();
+            let file = fs::read(out.join(format!("{id}.eapp"))).unwrap();
+            let volume = tempfile::tempdir().unwrap();
+            let root = volume.path();
+            let folder = root.join(kind.folder());
+            replace(root, kind, id, Some((&zip, "1.0"))).unwrap();
+            let extra = folder.join(id).join("user.txt");
+            fs::write(&extra, "keep").unwrap();
+            assert!(eapp::change(root, kind, id, Some((&file, "2.0"))).is_err());
+            assert!(!inventory(root, kind).unwrap()[0].eapp);
+            eapp::change(root, kind, id, Some((&file, "1.0"))).unwrap();
+            let renamed = folder.join("My copy.eapp");
+            fs::rename(folder.join(format!("{id}.eapp")), &renamed).unwrap();
+            let installed = inventory(root, kind).unwrap();
+            assert_eq!(installed.len(), 1);
+            assert!(installed[0].eapp && installed[0].id == id);
+            eapp::change(root, kind, id, Some((&file, "1.0"))).unwrap();
+            assert_eq!(fs::read(renamed).unwrap(), file);
+            eapp::change(root, kind, id, None).unwrap();
+            assert!(inventory(root, kind).unwrap().is_empty());
+            assert_eq!(fs::read(extra).unwrap(), b"keep");
+        }
+    }
 
     #[test]
     fn game_ids_can_start_with_digits() {

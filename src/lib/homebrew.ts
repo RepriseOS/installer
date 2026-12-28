@@ -22,6 +22,14 @@ export interface HomebrewEntry {
   source_url: string;
   screenshots: string[];
   author?: string;
+  eapp?: {
+    version: string;
+    package: CatalogFile;
+    release: string;
+    source_url: string;
+    screenshots?: string[];
+  };
+  singleFile?: boolean;
   /** A PodBox Arcade game, one .pbg file. */
   cart?: { id: string; licence: string; notice: string; text: string };
 }

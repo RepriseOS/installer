@@ -34,7 +34,7 @@ import {
   updateAll,
 } from "../src/lib/extensions.ts";
 import { parseHomebrewCatalog } from "../src/lib/homebrew.ts";
-import { homebrewNeeded, marketplace } from "../src/lib/marketplace.ts";
+import { homebrewItem, homebrewNeeded, marketplace } from "../src/lib/marketplace.ts";
 
 const base = "https://example.test/catalog/catalog-v1.json";
 const packages = new Map();
@@ -993,4 +993,34 @@ test("the marketplace can restore a signed stable version while skipping custom 
   listing.custom = false;
   listing.blocked = true;
   assert.deepEqual(availableUpdates(state), []);
+});
+
+test("apps and games use the newest format supported by both Homebrew and RVX", () => {
+  const homebrew = entry("homebrew", { version: "0.4.1", api: "2.12" });
+  const info = { ...device, api: "2.65", repriseos: "0.6.0-beta.1" };
+  const state = { device: { info, installed: [homebrew], games: [] } };
+  const game = {
+    id: "2048",
+    kind: "game",
+    version: "1.0",
+    package: { url: "2048.zip" },
+    eapp: { version: "1.1", package: { url: "2048.eapp" } },
+  };
+  const item = () => homebrewItem(state, "game", "2048", game);
+  assert.equal(item().entry.package.url, "2048.eapp");
+  game.version = "1.2";
+  assert.equal(item().entry.package.url, "2048.zip");
+  game.version = "1.0";
+  homebrew.version = "0.3.0";
+  assert.equal(item().entry.package.url, "2048.zip");
+  homebrew.version = "0.4.1";
+  info.api = "2.21";
+  info.repriseos = "0.5.5";
+  state.device.games.push({ id: "2048", version: "1.1", eapp: true });
+  assert.equal(item().installFolder, true);
+  assert.equal(item().update, true);
+  game.package = null;
+  assert.equal(item().unsupportedFile, true);
+  assert.equal(item().installFolder, false);
+  assert.match(homebrewNeeded(state, item().entry), /2.62/);
 });

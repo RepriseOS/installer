@@ -29,9 +29,15 @@ export interface InstalledCart {
   sha256: string;
 }
 
+export interface InstalledGame {
+  id: string;
+  version: string;
+  eapp?: boolean;
+}
+
 interface DeviceSnapshot {
-  apps?: { id: string; version: string }[];
-  games?: { id: string; version: string }[];
+  apps?: InstalledGame[];
+  games?: InstalledGame[];
   carts?: InstalledCart[];
   unrecognized?: string[];
   device: DeviceInfo;

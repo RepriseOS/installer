@@ -26,11 +26,35 @@ export type HomebrewItem = {
   installed?: string;
   update: boolean;
   cart?: InstalledCart;
+  installFolder?: boolean;
+  unsupportedFile?: boolean;
 };
+
+function supportsEapp(state: ExtensionsState) {
+  const api = state.device.info?.api;
+  return (
+    !!api &&
+    compareVersions(api, "2.62") >= 0 &&
+    compareVersions(installedVersion("homebrew", state) ?? "0", "0.4.0") >= 0 &&
+    !!installedCompatibility("homebrew", state)?.compatible
+  );
+}
+
+function homebrewPackage(state: ExtensionsState, entry: HomebrewEntry): HomebrewEntry {
+  const file = entry.eapp;
+  if (!file || entry.cart) return entry;
+  if (
+    entry.package &&
+    (!supportsEapp(state) || compareVersions(entry.version ?? "0", file.version) > 0)
+  )
+    return entry;
+  return { ...entry, ...file, singleFile: true };
+}
 
 /** The Homebrew version an item needs beyond the installed one, if any. */
 export function homebrewNeeded(state: ExtensionsState, entry?: HomebrewEntry) {
   if (!installedCompatibility("homebrew", state)?.compatible) return "Homebrew";
+  if (entry?.singleFile && !supportsEapp(state)) return "Homebrew 0.4.0 and RVX 2.62";
   const outdated =
     entry?.cart && compareVersions(installedVersion("homebrew", state) ?? "0", cartHomebrew) < 0;
   return outdated ? `Homebrew ${cartHomebrew}` : undefined;
@@ -65,14 +89,18 @@ export function homebrewItem(
     return { id, kind, installed: cart?.version, entry, update, cart };
   }
   const copies = kind === "app" ? state.device.apps : state.device.games;
-  const installed = copies?.find((copy) => copy.id === id)?.version;
+  const copy = copies?.find((item) => item.id === id);
+  const installed = copy?.version;
+  const selected = entry && homebrewPackage(state, entry);
+  const unsupportedFile = !!copy?.eapp && !supportsEapp(state);
+  const installFolder = unsupportedFile && !!selected?.package && !selected.singleFile;
   const update = !!(
     installed &&
-    entry?.package &&
-    entry.version &&
-    compareVersions(entry.version, installed) > 0
+    selected?.package &&
+    selected.version &&
+    (installFolder || compareVersions(selected.version, installed) > 0)
   );
-  return { id, kind, installed, entry, update };
+  return { id, kind, installed, entry: selected, update, installFolder, unsupportedFile };
 }
 
 type Item =
@@ -144,11 +172,15 @@ export function marketplace(state: ExtensionsState, catalog: HomebrewEntry[], fi
     ? installed
     : inCatalog.map((entry) => ({ id: entry.id, entry }))) {
     const item = homebrewItem(state, section, id, entry);
-    const compatible = !homebrewNeeded(state, entry);
+    const compatible = !homebrewNeeded(state, item.entry);
     const canUpdate = item.update && compatible;
     if (canUpdate) updateCount++;
     if (tab === "updates" && !canUpdate) continue;
-    if (tab === "browse" && compatibleOnly && (!entry?.package || (device.info && !compatible)))
+    if (
+      tab === "browse" &&
+      compatibleOnly &&
+      (!item.entry?.package || (device.info && !compatible))
+    )
       continue;
     if (matches(id, entry?.name ?? item.cart?.name, entry?.author, entry?.repo, entry?.description))
       items.push(item);

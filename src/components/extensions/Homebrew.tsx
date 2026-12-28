@@ -42,7 +42,9 @@ function Actions({ state, item, installedTab, detail }: ItemProps & { detail?: b
   const busy = operationRunning(state) || state.device.status !== "ready";
   const needed = homebrewNeeded(state, entry);
   const download =
-    entry?.package && entry.version ? { ...entry.package, version: entry.version } : null;
+    entry?.package && entry.version
+      ? { ...entry.package, version: entry.version, eapp: !!entry.singleFile }
+      : null;
   const present = !!(installed || cart);
 
   function install() {
@@ -77,17 +79,23 @@ function Actions({ state, item, installedTab, detail }: ItemProps & { detail?: b
             disabled={busy || !!needed}
             onClick={install}
           >
-            {present ? "Update" : "Install"}
+            {item.installFolder ? "Install ZIP" : present ? "Update" : "Install"}
           </Button.Root>
         )}
         {!present && !download && <span className="text-muted">Source only</span>}
-        {present && !detail && !installedTab && !update && (
+        {present && !detail && !installedTab && !update && !item.unsupportedFile && (
           <span className="text-ok">Installed</span>
         )}
       </div>
+      {item.installFolder && <span className="text-body">Keeps the .eapp for newer Homebrew.</span>}
       {installed && detail && <span className="text-body">Version {installed} installed</span>}
-      {download && (!present || update) && state.device.info && needed && (
-        <span className="text-warning">Requires {needed}</span>
+      {item.unsupportedFile && !item.installFolder ? (
+        <span className="text-warning">This .eapp needs Homebrew 0.4.0 and RVX 2.62.</span>
+      ) : (
+        download &&
+        (!present || update) &&
+        state.device.info &&
+        needed && <span className="text-warning">Requires {needed}</span>
       )}
       {detail && !state.device.info && (
         <span className="text-body">Connect your iPod to install.</span>
@@ -131,7 +139,7 @@ export function HomebrewRow({
 }
 
 export function HomebrewDetails({
-  entry,
+  entry: listing,
   state,
   onOpen,
 }: {
@@ -139,7 +147,8 @@ export function HomebrewDetails({
   state: ExtensionsState;
   onOpen: (id: string) => void;
 }) {
-  const item = homebrewItem(state, entry.kind, entry.id, entry);
+  const item = homebrewItem(state, listing.kind, listing.id, listing);
+  const entry = item.entry ?? listing;
   const hasHomebrew = state.catalog.entries.some((entry) => entry.id === "homebrew");
   const screenshots = entry.screenshots.map((url) => ({
     url,
@@ -208,7 +217,7 @@ export function HomebrewDetails({
             <dd className="font-mono text-xs break-all">
               {homebrewFolders[entry.kind]}
               {entry.id}
-              {entry.cart ? ".pbg" : "/"}
+              {entry.cart ? ".pbg" : entry.singleFile ? ".eapp" : "/"}
             </dd>
           </>
         )}

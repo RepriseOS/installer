@@ -1,6 +1,6 @@
 import type { Backend, EventChannel } from "../lib/backend.ts";
 import { catalogUrl } from "../lib/catalog.ts";
-import type { InstalledCart } from "../lib/extensionDevice.ts";
+import type { InstalledCart, InstalledGame } from "../lib/extensionDevice.ts";
 import { simulateChecks, type Wait } from "./checks.ts";
 import { mockDevice, mockFirmware, mockPackage } from "./fixtures.ts";
 import { simulateInstallation, simulateUninstall, simulateUpdate } from "./progress.ts";
@@ -228,8 +228,8 @@ export function createMockBackend(
         const inventory = packages[args.kind];
         if (command === "remove_game") inventory.delete(String(args.id));
         else {
-          const { id, version } = args.game as { id: string; version: string };
-          inventory.set(id, { id, version });
+          const { id, version, eapp } = args.game as InstalledGame;
+          inventory.set(id, { id, version, ...(eapp && { eapp }) });
         }
         return;
       }

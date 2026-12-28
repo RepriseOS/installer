@@ -1,7 +1,7 @@
 import type { Screen } from "../App";
 import type { CatalogEntry } from "../lib/catalog.ts";
 import type { CheckId, CompatibilityIssue } from "../lib/deviceChecks.ts";
-import type { InstalledCart } from "../lib/extensionDevice.ts";
+import type { InstalledCart, InstalledGame } from "../lib/extensionDevice.ts";
 
 export interface Scenario {
   id: string;
@@ -39,8 +39,8 @@ export interface Scenario {
     api: string;
     sdkFloor?: string;
     installed: InstalledCopy[];
-    apps?: { id: string; version: string }[];
-    games?: { id: string; version: string }[];
+    apps?: InstalledGame[];
+    games?: InstalledGame[];
     carts?: InstalledCart[];
   };
   /** Changes the live catalog before the installer reads it. */
