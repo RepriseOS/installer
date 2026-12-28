@@ -28,6 +28,11 @@ fn packed(id: &str, version: &str, minor: u32, sdk: u32, dependency: Option<&str
     packed_at(id, version, 0x10000 + minor, sdk, dependency)
 }
 
+/// The bytes of a package for API `api`.
+pub(crate) fn package_bytes(id: &str, version: &str, api: u32) -> Vec<u8> {
+    packed_at(id, version, api, api, None).data
+}
+
 /// A package whose manifest asks for API `minimum`, a whole API word.
 fn packed_at(
     id: &str,
