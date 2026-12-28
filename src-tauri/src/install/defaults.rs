@@ -83,10 +83,13 @@ impl<'a> Plan<'a> {
     }
 
     /// The extension that replaces a catalog copy on the disk. Custom copies stay, and
-    /// so do copies with a path that the helper refuses.
+    /// so do copies with a path that the helper refuses. Libraries stay for the
+    /// extensions that need them.
     fn replacement(&self, copy: &DiskExtension) -> Option<&'a str> {
         let sha = copy.sha256.as_deref()?;
-        self.catalog.identify(&copy.id, sha)?;
+        self.catalog
+            .identify(&copy.id, sha)
+            .filter(|r| !r.library())?;
         let options = UploadOptions {
             destination: copy.path.clone(),
             overwrite: false,
@@ -411,10 +414,10 @@ mod tests {
         crate::extensions::tests::package_bytes("old", "1.1.0", API)
     }
 
-    /// Four defaults, and "old", which has an update and which "three" replaces. The last
-    /// two defaults joined in generation 2.
+    /// Four defaults, and "old", which has an update and which "three" replaces, as it does
+    /// the library "oldlib". The last two defaults joined in generation 2.
     fn catalog() -> Catalog {
-        let extensions: Vec<_> = ["one", "two", "three", "four", "old"]
+        let extensions: Vec<_> = ["one", "two", "three", "four", "old", "oldlib"]
             .map(|id| {
                 let data = package(id);
                 let sha = reprise_bundle::sha256(&data);
@@ -423,9 +426,14 @@ mod tests {
                     "status":"available","channel":"stable","api":"2.63",
                     "firmware_id":"660eb6ff","category":"system","requires":[],
                     "rvx":{"sdk":"2.63","manifest_version":5,"imports":{},"exports":[]}}]});
-                if id == "old" {
+                if id.starts_with("old") {
                     entry["deprecated"] = json!("Part of three.");
                     entry["replacement"] = json!("three");
+                }
+                if id == "oldlib" {
+                    entry["releases"][0]["category"] = json!("library");
+                }
+                if id == "old" {
                     let data = old_update();
                     let mut update = entry["releases"][0].clone();
                     update["version"] = json!("1.1.0");
@@ -547,6 +555,9 @@ mod tests {
         let mut renamed = installed("old");
         renamed.path = "/Reprise/Extensions/Länger.rvx".into();
         let (_, prepared) = install_on(1, vec![renamed], SPACE, None).unwrap();
+        assert!(prepared.replaced.is_empty() && prepared.offered == Some(2));
+        // A library stays.
+        let (_, prepared) = install(1, &["one", "oldlib"], SPACE, None).unwrap();
         assert!(prepared.replaced.is_empty() && prepared.offered == Some(2));
         // A first setup beside it.
         let (_, prepared) = install(0, &["old"], SPACE, None).unwrap();
