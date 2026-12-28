@@ -25,6 +25,8 @@ struct File {
 pub(super) struct Prepared {
     files: Vec<File>,
     record: bool,
+    /// The generation of defaults this install offers, when the disk has an older one.
+    offered: Option<u32>,
     warn: bool,
     summary: Vec<String>,
 }
@@ -33,6 +35,7 @@ impl Prepared {
     pub fn uploads(&self) -> Migration<'_> {
         Migration {
             record: self.record,
+            offered: self.offered,
             summary: self.summary.clone(),
             check_extensions: self.warn,
             files: self
@@ -60,9 +63,20 @@ struct Plan<'a> {
     catalog: &'a Catalog,
     inventory: &'a ExtensionInventory,
     defaults: &'a [String],
+    /// Defaults that joined after those this disk was offered.
+    added: Vec<String>,
+    generation: u32,
 }
 
 impl<'a> Plan<'a> {
+    /// The next update offers the new defaults again when one cannot be added now.
+    fn postpone(&self, id: &str, prepared: &mut Prepared) {
+        let present = self.inventory.files.iter().any(|f| f.id == id);
+        if self.inventory.migrated && !present && self.added.iter().any(|new| new == id) {
+            prepared.offered = None;
+        }
+    }
+
     fn candidate(&self, id: &str) -> std::result::Result<Option<&'a Release>, String> {
         let mut copies = self.inventory.files.iter().filter(|f| f.id == id);
         let installed = copies.next();
@@ -108,6 +122,7 @@ impl<'a> Plan<'a> {
         if !self.inventory.migrated {
             roots.extend(self.defaults.iter().cloned());
         }
+        roots.extend(self.added.iter().cloned());
         for f in &self.inventory.files {
             if f.id.is_empty() {
                 prepared.warn(format!("Preserving unrecognized file {}", f.path));
@@ -155,14 +170,19 @@ impl<'a> Plan<'a> {
                 Err(e) if required => {
                     return Err(format!("Cannot install default {id}. {e}").into())
                 }
-                Err(e) => prepared.warn(e),
+                Err(e) => {
+                    self.postpone(&id, prepared);
+                    prepared.warn(e);
+                }
             }
         }
         let mut out: Vec<_> = planned
             .into_iter()
             .map(|(id, (r, required))| (id, r, required))
             .collect();
-        out.sort_by_key(|(_, r, required)| (!required, !r.library()));
+        // Updates of installed extensions come before new ones when space is short.
+        let new = |id: &str| !self.inventory.files.iter().any(|f| f.id == id);
+        out.sort_by_key(|(id, r, required)| (!required, !r.library(), new(id)));
         Ok(out)
     }
 
@@ -173,6 +193,7 @@ impl<'a> Plan<'a> {
     ) -> Result<Prepared> {
         let mut result = Prepared {
             record: !self.inventory.migrated,
+            offered: (self.generation > self.inventory.offered.max(1)).then_some(self.generation),
             ..Default::default()
         };
         let mut remaining = available;
@@ -221,10 +242,23 @@ impl<'a> Plan<'a> {
                     return Err(format!("Cannot prepare default {id}. {e}").into())
                 }
                 Err(e) => {
+                    self.postpone(&id, &mut result);
                     result.warn(format!("Skipping {id}. {e}"));
                     failed.insert(id);
                 }
             }
+        }
+        if self.inventory.migrated && result.offered.is_none() {
+            // None of them stays without the receipt: the next update would bring back
+            // one that was removed in between.
+            let waits = |id: &str| {
+                self.added.iter().any(|new| new == id)
+                    && !self.inventory.files.iter().any(|f| f.id == id)
+            };
+            result.files.retain(|f| !waits(&f.id));
+            result
+                .summary
+                .retain(|line| !line.split(' ').next().is_some_and(waits));
         }
         Ok(result)
     }
@@ -267,6 +301,12 @@ pub(super) fn prepare(
         catalog: &catalog,
         selected: catalog.select(Some(&target), &ids),
         defaults: &policy.defaults,
+        added: if inventory.migrated {
+            policy.since(inventory.offered).cloned().collect()
+        } else {
+            Vec::new()
+        },
+        generation: policy.generation(),
     };
     if !inventory.migrated && inventory.files.is_empty() {
         policy.required(&plan.selected)?;
@@ -289,7 +329,119 @@ pub(super) fn prepare(
 mod tests {
     use super::*;
     use reprise_device::DiskExtension;
+    use serde_json::json;
     use std::{env, fs, path::PathBuf};
+
+    const API: u32 = 0x2003f;
+
+    fn package(id: &str) -> Vec<u8> {
+        crate::extensions::tests::package_bytes(id, "1.0.0", API)
+    }
+
+    /// Four extensions, all of them defaults. The last two joined in generation 2.
+    fn catalog() -> Catalog {
+        let extensions: Vec<_> = ["one", "two", "three", "four"]
+            .map(|id| {
+                let data = package(id);
+                let sha = reprise_bundle::sha256(&data);
+                json!({"id":id,"releases":[{"version":"1.0.0",
+                    "package":{"size":data.len(),"sha256":sha,"url":""},
+                    "status":"available","channel":"stable","api":"2.63",
+                    "firmware_id":"660eb6ff","category":"system","requires":[],
+                    "rvx":{"sdk":"2.63","manifest_version":5,"imports":{},"exports":[]}}]})
+            })
+            .into();
+        serde_json::from_value(json!({"schema_version":2,"revision":1,"extensions":extensions}))
+            .unwrap()
+    }
+
+    fn installed(id: &str) -> DiskExtension {
+        DiskExtension {
+            path: format!("/Reprise/Extensions/{id}.rvx"),
+            id: id.into(),
+            sdk: API,
+            minimum: API,
+            target: 0x660eb6ff,
+            version: Some("1.0.0".into()),
+            sha256: Some(reprise_bundle::sha256(&package(id))),
+        }
+    }
+
+    /// Runs an install of generation 2 and returns the files it adds and what it prepared.
+    fn install(
+        offered: u32,
+        files: &[&str],
+        available: u64,
+        offline: Option<&str>,
+    ) -> Result<(Vec<String>, Prepared)> {
+        let catalog = catalog();
+        let inventory = ExtensionInventory {
+            migrated: offered > 0,
+            offered,
+            files: files.iter().map(|id| installed(id)).collect(),
+        };
+        let defaults = ["one", "two", "three", "four"].map(String::from);
+        let plan = Plan {
+            inventory: &inventory,
+            catalog: &catalog,
+            selected: catalog.select(None, &BTreeSet::new()),
+            defaults: &defaults,
+            added: if offered == 1 {
+                defaults[2..].into()
+            } else {
+                vec![]
+            },
+            generation: 2,
+        };
+        let prepared = plan.prepare(available, |id, _| match offline {
+            Some(missing) if missing == id => Err("offline".into()),
+            _ => Ok(package(id)),
+        })?;
+        let mut names: Vec<_> = prepared.files.iter().map(|f| f.id.clone()).collect();
+        names.sort();
+        Ok((names, prepared))
+    }
+
+    const SPACE: u64 = 10_000_000;
+
+    #[test]
+    fn first_setup_adds_every_default() {
+        let (names, prepared) = install(0, &[], SPACE, None).unwrap();
+        assert_eq!(names, ["four", "one", "three", "two"]);
+        assert!(prepared.record && prepared.offered == Some(2) && !prepared.warn);
+        assert!(install(0, &[], SPACE, Some("four")).is_err());
+    }
+
+    #[test]
+    fn update_adds_only_new_defaults() {
+        // "two" was removed by the user.
+        let (names, prepared) = install(1, &["one"], SPACE, None).unwrap();
+        assert_eq!(names, ["four", "three"]);
+        assert!(!prepared.record && prepared.offered == Some(2) && !prepared.warn);
+        // One of them is there already.
+        let (names, prepared) = install(1, &["one", "three"], SPACE, None).unwrap();
+        assert_eq!(names, ["four"]);
+        assert_eq!(prepared.offered, Some(2));
+    }
+
+    #[test]
+    fn repeated_update_adds_nothing() {
+        // "four" was removed after the update that added it.
+        let (names, prepared) = install(2, &["one", "three"], SPACE, None).unwrap();
+        assert!(names.is_empty());
+        assert!(!prepared.record && prepared.offered.is_none() && !prepared.warn);
+    }
+
+    #[test]
+    fn new_default_that_fails_is_offered_again() {
+        let (names, prepared) = install(1, &["one"], SPACE, Some("three")).unwrap();
+        assert!(names.is_empty() && !prepared.summary.iter().any(|s| s.starts_with("four")));
+        assert!(prepared.offered.is_none() && prepared.warn);
+        // Room for one of the two.
+        let (names, prepared) = install(1, &["one"], 65536, None).unwrap();
+        assert!(names.is_empty());
+        assert!(prepared.offered.is_none() && prepared.warn);
+    }
 
     #[test]
     #[ignore = "requires a signed local catalog with the current default extensions"]
@@ -303,12 +455,12 @@ mod tests {
         let zip = PathBuf::from(env::var_os("REPRISE_TEST_PACKAGE").unwrap());
         assert!(VerifiedBundle::load_local_zip(&zip, "0.3.4").is_err());
         let bundle = VerifiedBundle::load_local_zip(&zip, env!("CARGO_PKG_VERSION")).unwrap();
-        assert_eq!(bundle.manifest().minimum_installer_version, "0.4.0");
+        assert_eq!(bundle.manifest().minimum_installer_version, "0.6.0");
         assert!(!bundle.manifest().components.contains_key("extensions"));
         let policy = bundle.extension_defaults().unwrap();
         let target = policy.target(&bundle.manifest().version).unwrap();
         let defaults = policy.defaults;
-        assert_eq!(defaults.len(), 8);
+        assert_eq!(defaults.len(), 11);
         assert!(defaults
             .iter()
             .all(|id| id != "dsp" && id != "playback-queue"));
@@ -318,6 +470,8 @@ mod tests {
             catalog: &catalog,
             selected: catalog.select(Some(&target), &BTreeSet::new()),
             defaults: &defaults,
+            added: vec![],
+            generation: 1,
         };
         let read = |id: &str, r: &Release| -> Result<Vec<u8>> {
             let file = root.join(format!("assets/{id}/{}/{id}.rvx", r.package.sha256));
@@ -326,7 +480,7 @@ mod tests {
         let prepared = plan.prepare(10000000, read).unwrap();
         let migration = prepared.uploads();
         assert!(migration.record);
-        assert_eq!(migration.files.len(), 9);
+        assert_eq!(migration.files.len(), 12);
         assert_eq!(migration.files[0].name, "dsp");
         assert!(!migration.files.iter().any(|f| f.name == "playback-queue"));
         assert!(plan.prepare(12, read).is_err());
@@ -340,6 +494,7 @@ mod tests {
         }
         let mut disk = ExtensionInventory {
             migrated: true,
+            offered: 1,
             files: vec![],
         };
         for id in ["appearance", "homebrew", "playback-queue"] {
@@ -373,6 +528,8 @@ mod tests {
                 catalog: &catalog,
                 selected: catalog.select(Some(&target), &BTreeSet::new()),
                 defaults: &defaults,
+                added: vec![],
+                generation: 1,
             };
             let update = plan.prepare(10000000, read).unwrap();
             assert_eq!(update.files.len(), 1);

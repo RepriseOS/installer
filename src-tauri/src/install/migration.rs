@@ -16,6 +16,7 @@ pub(super) fn target(bundle: &VerifiedBundle) -> Result<(u32, u32)> {
 pub(super) struct Migration<'a> {
     pub files: Vec<Upload<'a>>,
     pub record: bool,
+    pub offered: Option<u32>,
     pub check_extensions: bool,
     pub summary: Vec<String>,
 }
@@ -67,6 +68,7 @@ pub(super) fn plan<'a>(
         files: vec![],
         summary: vec![],
         record: false,
+        offered: None,
         check_extensions: false,
     };
     let Some(component) = bundle.manifest().components.get("extensions") else {

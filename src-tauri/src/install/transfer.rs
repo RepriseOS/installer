@@ -90,6 +90,9 @@ pub(super) fn install(
     ];
     uploads.extend(migration.files);
     let first_batch = uploads.len();
+    let offered = migration
+        .offered
+        .map(|generation| format!("RepriseOS default extensions {generation}\n"));
     if migration.record {
         uploads.push(Upload {
             stage: "uploadExtensions",
@@ -97,6 +100,15 @@ pub(super) fn install(
             destination: "/Reprise/Firmware/core-extensions-v1.done".into(),
             overwrite: false,
             bytes: b"RepriseOS core extensions v1\n",
+        });
+    }
+    if let Some(text) = &offered {
+        uploads.push(Upload {
+            stage: "uploadExtensions",
+            name: "default extensions receipt",
+            destination: "/Reprise/Firmware/default-extensions.done".into(),
+            overwrite: true,
+            bytes: text.as_bytes(),
         });
     }
     let weights: Vec<u64> = uploads
@@ -109,7 +121,7 @@ pub(super) fn install(
     );
     if helper.supports_batch_upload() {
         session = upload_batch(session, helper, &uploads[..first_batch], &weights, 0, job)?;
-        if migration.record {
+        if uploads.len() > first_batch {
             session = upload_batch(
                 session,
                 helper,

@@ -190,4 +190,4 @@ pub async fn set_extension_startup(token: String, id: String, enabled: bool) -> 
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
