@@ -25,7 +25,7 @@ interface CatalogRelease {
   commit: string;
   published_at: string;
 }
-export type Category = "effects" | "media" | "codecs" | "system" | "other" | "library";
+export type Category = "effects" | "media" | "codecs" | "display" | "system" | "other" | "library";
 
 export interface CatalogEntry {
   id: string;
@@ -76,6 +76,7 @@ export const categoryLabels: Record<Category, string> = {
   effects: "Sound",
   media: "Media",
   codecs: "Codecs",
+  display: "Display",
   system: "System",
   other: "Other",
   library: "Library",
