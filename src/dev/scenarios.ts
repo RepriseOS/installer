@@ -306,6 +306,17 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    id: "firmware-missing",
+    group: "Installation",
+    label: "Apple's firmware missing",
+    screen: "installation",
+    installFailure: {
+      stage: "storage",
+      detail:
+        "Apple's firmware is missing from the iPod's disk. Restore the iPod with Finder or iTunes, then install again (code -356, errno 0)",
+    },
+  },
+  {
     id: "decrypt-stopped",
     group: "Installation",
     label: "iPod stopped during decryption",

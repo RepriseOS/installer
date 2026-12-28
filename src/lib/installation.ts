@@ -187,6 +187,18 @@ export function failureMessage(
       retry: false,
     };
   }
+  if (
+    failure.stage === "storage" &&
+    !failure.cancelled &&
+    !failure.device_stopped &&
+    /\(code -356, errno \d+\)/.test(failure.error)
+  ) {
+    return {
+      cause: "Apple’s firmware is missing from the iPod’s disk. Nothing on it was changed.",
+      next: "Restore the iPod with Finder or iTunes, then install RepriseOS again. Restoring erases everything on the iPod.",
+      retry: false,
+    };
+  }
   const cause = failure.cancelled
     ? `You cancelled the ${uninstall ? "uninstall" : "installation"}.`
     : failure.device_stopped

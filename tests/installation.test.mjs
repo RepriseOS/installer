@@ -238,6 +238,13 @@ test("failure message says what happened, what changed and how to go on", () => 
     ),
   );
   assert.deepEqual(
+    message({ error: "Upload helper failed (code -356, errno 0)" }),
+    stop(
+      "Apple’s firmware is missing from the iPod’s disk. Nothing on it was changed.",
+      "Restore the iPod with Finder or iTunes, then install RepriseOS again. Restoring erases everything on the iPod.",
+    ),
+  );
+  assert.deepEqual(
     message({ stage: "decrypt", device_stopped: true, kept_percent: 30 }),
     retry(
       "Your iPod stopped responding. Nothing on it was changed. Decryption progress (30%) is saved.",
