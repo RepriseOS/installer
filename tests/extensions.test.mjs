@@ -380,8 +380,9 @@ test("search hides libraries and matches name, author and repo", () => {
   );
 });
 
-test("codecs has its own category and an unknown one lists as Other", () => {
+test("codecs and display have their own category and an unknown one lists as Other", () => {
   assert.equal(categoryOf("codecs"), "codecs");
+  assert.equal(categoryOf("display"), "display");
   assert.equal(categoryOf("telescopes"), "other");
   assert.equal(categoryOf("toString"), "other");
   const catalog = parseCatalog(document, base).map((item) =>
