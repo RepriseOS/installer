@@ -980,3 +980,17 @@ test("installing a replacement removes what it replaces and keeps it off", async
   );
   assert.deepEqual(off, [successor.id]);
 });
+
+test("the marketplace can restore a signed stable version while skipping custom copies", () => {
+  const listing = entry("balance", { replaceInstalled: true });
+  const state = {
+    catalog: { entries: [listing] },
+    device: { info: device, installed: [entry("balance", { version: "0.2.0" })] },
+  };
+  assert.deepEqual(availableUpdates(state), [listing]);
+  listing.custom = true;
+  assert.deepEqual(availableUpdates(state), []);
+  listing.custom = false;
+  listing.blocked = true;
+  assert.deepEqual(availableUpdates(state), []);
+});

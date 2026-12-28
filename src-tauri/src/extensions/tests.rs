@@ -1,11 +1,15 @@
 use super::{
     mounts::{discover, inspect, read_mounts},
     package::parse,
-    storage::{folder, inventory, remove, write, PRIMARY},
+    storage::{folder, inventory, remove, PRIMARY},
     *,
 };
 use sha2::{Digest, Sha256};
 use std::fs;
+
+fn write(mount: &Mount, request: WritePackage) -> Result<()> {
+    storage::write(mount, request, None)
+}
 
 fn image(version: &str) -> Vec<u8> {
     core(version, 0x10051)

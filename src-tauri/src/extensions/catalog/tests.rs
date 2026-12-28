@@ -76,3 +76,30 @@ fn replay_signed_catalog() {
     assert!(selected.contains_key("dsp"));
     assert_eq!(selected.len(), catalog.extensions.len());
 }
+
+#[test]
+fn firmware_prerelease_includes_beta_but_respects_policy_and_api() {
+    let mut doc = document(1);
+    let releases = doc["extensions"][0]["releases"].as_array_mut().unwrap();
+    for (version, channel, api, status) in [
+        ("1.1.0", "beta", "2.12", "available"),
+        ("1.2.0", "beta", "2.21", "available"),
+        ("1.3.0", "beta", "2.12", "withdrawn"),
+        ("1.4.0", "nightly", "2.12", "available"),
+    ] {
+        let mut release = record("app", version, "2.21");
+        release["channel"] = json!(channel);
+        release["status"] = json!(status);
+        release["api"] = json!(api);
+        releases.insert(0, release);
+    }
+    let chosen = |t: Option<&Target>| {
+        let catalog = for_target(serde_json::from_value(doc.clone()).unwrap(), t).unwrap();
+        catalog.select(t, &BTreeSet::new())["app"].version.clone()
+    };
+    assert_eq!(chosen(None), "1.0.0");
+    let mut device = target();
+    assert_eq!(chosen(Some(&device)), "1.0.0");
+    device.version = Some(Version::parse("0.6.0-beta.1").unwrap());
+    assert_eq!(chosen(Some(&device)), "1.1.0");
+}

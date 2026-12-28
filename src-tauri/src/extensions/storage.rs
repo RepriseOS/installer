@@ -271,7 +271,11 @@ pub(super) fn scan(root: &Path) -> Result<(Vec<Installed>, Vec<String>)> {
     Ok((files, unrecognized))
 }
 
-pub(super) fn write(mount: &Mount, request: WritePackage) -> Result<()> {
+pub(super) fn write(
+    mount: &Mount,
+    request: WritePackage,
+    store: Option<&super::catalog::Store>,
+) -> Result<()> {
     if request.data.len() > MAX_PACKAGE
         || !valid_id(&request.id)
         || format!("{:x}", Sha256::digest(&request.data)) != request.sha256
@@ -283,6 +287,9 @@ pub(super) fn write(mount: &Mount, request: WritePackage) -> Result<()> {
         return Err("Package identity or RVX compatibility does not match the device".into());
     }
     let installed = inventory(&mount.root)?;
+    if let Some(store) = store {
+        super::catalog::check_write(store, &mount.device, &installed, &request)?;
+    }
     for dep in &pkg.requires {
         if !installed.iter().any(|e| e.id == *dep && e.library) {
             return Err(format!("Missing required library {dep}"));

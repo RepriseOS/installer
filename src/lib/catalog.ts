@@ -39,6 +39,7 @@ export interface CatalogEntry {
   sdk?: string;
   blocked?: boolean;
   custom?: boolean;
+  replaceInstalled?: boolean;
   /** Why the entry is no longer maintained. Its update installs `replacement`. */
   deprecated?: string;
   replacement?: string;

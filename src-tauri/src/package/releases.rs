@@ -25,7 +25,12 @@ fn newest_manifest(
         .into_iter()
         .filter(|release| !release.draft && release.published_at.is_some())
         .filter_map(|release| {
-            let version = semver::Version::parse(release.tag_name.strip_prefix('v')?).ok()?;
+            let preview = release.tag_name.strip_prefix("preview/");
+            let tag = preview.unwrap_or(&release.tag_name);
+            let version = semver::Version::parse(tag.strip_prefix('v')?).ok()?;
+            if preview.is_some() && (!release.prerelease || version.pre.is_empty()) {
+                return None;
+            }
             if !include_prereleases && (release.prerelease || !version.pre.is_empty()) {
                 return None;
             }
@@ -109,6 +114,22 @@ mod tests {
             "https://example.com/v0.5.5/classic-manifest.json"
         );
         assert!(select(json!([release("v0.6.0-beta.1", true)]), false).is_err());
+    }
+
+    #[test]
+    fn preview_tags_require_both_a_prerelease_flag_and_suffix() {
+        let releases = json!([
+            release("v0.5.5", false),
+            release("preview/v0.6.0-beta.1", true),
+            release("preview/v0.6.0-beta.2", false),
+            release("preview/v0.6.0", true),
+        ]);
+        assert!(select(releases.clone(), false)
+            .unwrap()
+            .contains("/v0.5.5/"));
+        assert!(select(releases, true)
+            .unwrap()
+            .contains("/preview/v0.6.0-beta.1/"));
     }
 
     #[test]

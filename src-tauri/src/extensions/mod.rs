@@ -160,10 +160,18 @@ pub async fn read_extension_device(known_mounts: Option<String>) -> Result<Optio
 }
 
 #[tauri::command]
-pub async fn write_extension(token: String, package: WritePackage) -> Result<()> {
+pub async fn write_extension(
+    app: tauri::AppHandle,
+    token: String,
+    package: WritePackage,
+) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = EDIT.lock().map_err(|e| e.to_string())?;
-        storage::write(&mounts::selected(&token)?, package)
+        use tauri::Manager;
+        let store = catalog::Store::configured()
+            .then(|| catalog::Store::new(app.path().app_cache_dir().map_err(|e| e.to_string())?))
+            .transpose()?;
+        storage::write(&mounts::selected(&token)?, package, store.as_ref())
     })
     .await
     .map_err(|e| e.to_string())?

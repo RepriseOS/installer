@@ -18,6 +18,10 @@ supported model, even if the iPod runs older Apple firmware.
 **Stable** downloads the latest stable release. **Beta** includes prereleases.
 Choose **Local package** to use a RepriseOS ZIP. Follow the DFU instructions in the app.
 
+The installer matches extensions to the firmware. Prerelease firmware also accepts
+beta extension releases. Returning to Stable can restore older compatible versions.
+Custom extensions and those without a compatible release stay on disk.
+
 On macOS, the installer keeps the system from moving the iPod out of DFU mode
 while the DFU, checks and installation screens are shown: it sets the
 `ignore-devices` user default of `AMPDevicesAgent` and `AMPDeviceDiscoveryAgent`

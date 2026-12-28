@@ -201,7 +201,16 @@ const MANAGER_ID = "extension-management";
 export function replacement(id: string, current = state) {
   const entry = current.catalog.entries.find((item) => item.id === id);
   if (!entry?.deprecated || !entry.replacement) return;
-  return current.catalog.entries.find((item) => item.id === entry.replacement && !item.deprecated);
+  const next = current.catalog.entries.find(
+    (item) => item.id === entry.replacement && !item.deprecated,
+  );
+  if (
+    !next ||
+    next.blocked ||
+    (current.device.info && !checkCompatibility(next, current.device.info).compatible)
+  )
+    return;
+  return next;
 }
 
 export async function setStartup(id: string, enabled: boolean) {
@@ -247,7 +256,9 @@ export function entryStatus(entry: CatalogEntry, current = state): EntryStatus {
   return {
     installed,
     replacement: next,
-    updateAvailable: !!installed && (!!next || compareVersions(entry.version, installed) > 0),
+    updateAvailable:
+      !!installed &&
+      (!!next || !!entry.replaceInstalled || compareVersions(entry.version, installed) > 0),
     compatibility,
     installedCompatibility: copy,
     canReplace: copy?.compatible === false && compatibility?.compatible !== false,
@@ -345,6 +356,7 @@ export async function installExtension(requested: string) {
     order = installOrder(id, catalog).filter(
       (entry) =>
         entry.id === id ||
+        entry.replaceInstalled ||
         !installedVersion(entry.id) ||
         activeCopy(entry.id)?.library === false ||
         installedCompatibility(entry.id)?.compatible === false ||
@@ -380,6 +392,7 @@ export async function installExtension(requested: string) {
         const bytes =
           entry.sdk && device === mountedDevice
             ? await invoke<ArrayBuffer>("extension_asset", {
+                token: info.token,
                 id: entry.id,
                 sha256: entry.package.sha256,
               })

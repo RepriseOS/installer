@@ -8,7 +8,6 @@ use super::{
 use crate::extensions::catalog::{Catalog, Release, Selection, Store};
 use reprise_bundle::{assembly, VerifiedBundle};
 use reprise_device::{DiskExtension, ExtensionInventory, StorageReport, UploadOptions};
-use semver::Version;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -97,7 +96,9 @@ impl<'a> Plan<'a> {
         let removable = self.can_remove
             && copy.path.starts_with("/Reprise/Extensions/")
             && options.validate().is_ok();
-        self.catalog.replacement(&copy.id).filter(|_| removable)
+        self.catalog
+            .replacement(&copy.id)
+            .filter(|id| removable && self.selected.contains_key(*id))
     }
 
     /// The disk holds the release of `id` that this install selects.
@@ -131,11 +132,6 @@ impl<'a> Plan<'a> {
             if let Some(next) = wanted {
                 if next.package.sha256 == current.package.sha256 {
                     return Ok(None);
-                }
-                if Version::parse(&next.version).unwrap()
-                    <= Version::parse(&current.version).unwrap()
-                {
-                    return Err(format!("Preserving newer {id} {}", current.version));
                 }
             }
         }
@@ -367,6 +363,7 @@ pub(super) fn prepare(
         "Extension catalog revision {} (cached={cached})",
         catalog.revision
     ));
+    let catalog = crate::extensions::catalog::for_target(catalog, Some(&target))?;
     let ids = inventory.files.iter().map(|f| f.id.clone()).collect();
     let plan = Plan {
         inventory,
@@ -417,7 +414,7 @@ mod tests {
     /// Four defaults, and "old", which has an update and which "three" replaces, as it does
     /// the library "oldlib". The last two defaults joined in generation 2.
     fn catalog() -> Catalog {
-        let extensions: Vec<_> = ["one", "two", "three", "four", "old", "oldlib"]
+        let extensions: Vec<_> = ["one", "two", "three", "four", "old", "oldlib", "preview"]
             .map(|id| {
                 let data = package(id);
                 let sha = reprise_bundle::sha256(&data);
@@ -426,6 +423,16 @@ mod tests {
                     "status":"available","channel":"stable","api":"2.63",
                     "firmware_id":"660eb6ff","category":"system","requires":[],
                     "rvx":{"sdk":"2.63","manifest_version":5,"imports":{},"exports":[]}}]});
+                if id == "preview" {
+                    entry["releases"][0]["channel"] = json!("beta");
+                }
+                if id == "one" {
+                    let mut beta = entry["releases"][0].clone();
+                    beta["channel"] = json!("beta");
+                    beta["version"] = json!("2.0.0");
+                    beta["package"]["sha256"] = json!(reprise_bundle::sha256(b"beta"));
+                    entry["releases"].as_array_mut().unwrap().insert(0, beta);
+                }
                 if id.starts_with("old") {
                     entry["deprecated"] = json!("Part of three.");
                     entry["replacement"] = json!("three");
@@ -508,6 +515,21 @@ mod tests {
     }
 
     const SPACE: u64 = 10_000_000;
+
+    #[test]
+    fn stable_restores_known_beta_and_leaves_custom_and_beta_only_files() {
+        let mut beta = installed("one");
+        beta.version = Some("2.0.0".into());
+        beta.sha256 = Some(reprise_bundle::sha256(b"beta"));
+        let mut custom = installed("two");
+        custom.sha256 = Some(reprise_bundle::sha256(b"custom"));
+        let (names, prepared) =
+            install_on(2, vec![beta, custom, installed("preview")], SPACE, None).unwrap();
+        assert_eq!(names, ["one"]);
+        assert_eq!(prepared.files[0].bytes, package("one"));
+        assert!(prepared.files[0].overwrite && prepared.replaced.is_empty());
+        assert!(prepared.warn);
+    }
 
     #[test]
     fn first_setup_adds_every_default() {
