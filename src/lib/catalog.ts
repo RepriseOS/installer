@@ -49,6 +49,7 @@ export interface CatalogEntry {
   source_path: string;
   tag_prefix: string;
   details: string;
+  changelog?: string;
   release: CatalogRelease | null;
   package: CatalogFile;
   stability?: "alpha" | "beta" | "stable";

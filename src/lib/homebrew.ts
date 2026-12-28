@@ -84,11 +84,10 @@ function loadHomebrew(reload = false) {
   return cached;
 }
 
-export function useHomebrewCatalog(enabled: boolean) {
+export function useHomebrewCatalog() {
   const [state, setState] = React.useState<HomebrewState>({ status: "loading" });
   const [attempt, setAttempt] = React.useState(0);
   React.useEffect(() => {
-    if (!enabled) return;
     let live = true;
     setState({ status: "loading" });
     loadHomebrew(attempt > 0).then(
@@ -103,6 +102,6 @@ export function useHomebrewCatalog(enabled: boolean) {
     return () => {
       live = false;
     };
-  }, [attempt, enabled]);
+  }, [attempt]);
   return { state, reload: () => setAttempt((value) => value + 1) };
 }

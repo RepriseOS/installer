@@ -73,10 +73,9 @@ export function homebrewItem(
   kind: HomebrewEntry["kind"],
   id: string,
   entry?: HomebrewEntry,
+  cartId = entry?.cart?.id,
 ): HomebrewItem {
-  const cart = state.device.carts?.find(
-    (copy) => copy.kind === kind && copy.cartId === (entry ? entry.cart?.id : id),
-  );
+  const cart = state.device.carts?.find((copy) => copy.kind === kind && copy.cartId === cartId);
   if (cart || entry?.distribution === "cart") {
     // The author can release a game unchanged under a new version, and a copy
     // by hand can be newer than the catalog.
@@ -103,7 +102,7 @@ export function homebrewItem(
   return { id, kind, installed, entry: selected, update, installFolder, unsupportedFile };
 }
 
-type Item =
+export type Item =
   | HomebrewItem
   | { kind: "extension"; id: string; entry?: CatalogEntry; copies?: InstalledExtension[] };
 
@@ -158,20 +157,20 @@ export function marketplace(state: ExtensionsState, catalog: HomebrewEntry[], fi
     ...copies.map(({ id }) => {
       const entry = entries.get(id);
       // A folder can have the name of a game that is a single file.
-      return { id, entry: entry?.distribution === "cart" ? undefined : entry };
+      return { id, entry: entry?.distribution === "cart" ? undefined : entry, cartId: undefined };
     }),
     ...(device.carts ?? [])
       .filter((copy) => copy.kind === section)
       .map(({ cartId }) => {
         const entry = inCatalog.find((item) => item.cart?.id === cartId);
-        return { id: entry?.id ?? cartId, entry };
+        return { id: entry?.id ?? cartId, entry, cartId };
       }),
   ];
   let updateCount = 0;
-  for (const { id, entry } of tab === "installed"
+  for (const { id, entry, cartId } of tab === "installed"
     ? installed
-    : inCatalog.map((entry) => ({ id: entry.id, entry }))) {
-    const item = homebrewItem(state, section, id, entry);
+    : inCatalog.map((entry) => ({ id: entry.id, entry, cartId: entry.cart?.id }))) {
+    const item = homebrewItem(state, section, id, entry, cartId);
     const compatible = !homebrewNeeded(state, item.entry);
     const canUpdate = item.update && compatible;
     if (canUpdate) updateCount++;
@@ -184,6 +183,27 @@ export function marketplace(state: ExtensionsState, catalog: HomebrewEntry[], fi
       continue;
     if (matches(id, entry?.name ?? item.cart?.name, entry?.author, entry?.repo, entry?.description))
       items.push(item);
+  }
+  return { items, updateCount };
+}
+
+export function itemKey(item: Item) {
+  const cart = item.kind !== "extension" && (item.cart?.cartId ?? item.entry?.cart?.id);
+  return `${item.kind}/${item.id}${cart ? `/cart/${cart}` : ""}`;
+}
+
+export function libraryView(state: ExtensionsState, catalog: HomebrewEntry[], filters: Filters) {
+  const items: Item[] = [];
+  let updateCount = 0;
+  for (const section of ["extension", "app", "game"] as const) {
+    const visible = filters.tab !== "browse" || section === filters.section;
+    const result = marketplace(state, catalog, {
+      ...filters,
+      section,
+      tab: visible ? filters.tab : "updates",
+    });
+    if (visible) items.push(...result.items);
+    updateCount += result.updateCount;
   }
   return { items, updateCount };
 }

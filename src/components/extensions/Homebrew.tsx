@@ -7,17 +7,16 @@ import {
   operationRunning,
 } from "../../lib/extensions";
 import { type HomebrewEntry, homebrewFolders } from "../../lib/homebrew";
-import { type HomebrewItem, homebrewItem, homebrewNeeded } from "../../lib/marketplace";
+import { type HomebrewItem, homebrewNeeded } from "../../lib/marketplace";
 import { Button } from "../ui/Button";
 import { ExtensionIcon } from "../ui/ExtensionIcon";
 import { ExternalLink } from "../ui/ExternalLink";
-import { CatalogDetails, CatalogTitle } from "./CatalogItem";
+import { CatalogDetails, CatalogRow, type RowProps } from "./CatalogItem";
 import { OperationProgress } from "./OperationStatus";
 
 interface ItemProps {
   state: ExtensionsState;
   item: HomebrewItem;
-  installedTab?: boolean;
 }
 
 function Artwork({ entry, size = 40 }: { entry?: HomebrewEntry; size?: number }) {
@@ -36,7 +35,7 @@ function Artwork({ entry, size = 40 }: { entry?: HomebrewEntry; size?: number })
   );
 }
 
-function Actions({ state, item, installedTab, detail }: ItemProps & { detail?: boolean }) {
+function Actions({ state, item }: ItemProps) {
   const { id, kind, entry, installed, update, cart } = item;
   const operation = state.operations[`${kind}/${id}`];
   const busy = operationRunning(state) || state.device.status !== "ready";
@@ -66,7 +65,7 @@ function Actions({ state, item, installedTab, detail }: ItemProps & { detail?: b
   return (
     <div className="relative flex max-w-64 flex-col items-end gap-1.5 text-right text-xs">
       <div className="flex items-center gap-2">
-        {present && (detail || (installedTab && !update)) && (
+        {present && (
           <Button.Root size="compact" disabled={busy} onClick={remove}>
             Remove
           </Button.Root>
@@ -74,7 +73,7 @@ function Actions({ state, item, installedTab, detail }: ItemProps & { detail?: b
         {download && (!present || update) && (
           <Button.Root
             size="compact"
-            intent={detail ? "primary" : "neutral"}
+            intent="primary"
             className="min-w-20"
             disabled={busy || !!needed}
             onClick={install}
@@ -83,12 +82,9 @@ function Actions({ state, item, installedTab, detail }: ItemProps & { detail?: b
           </Button.Root>
         )}
         {!present && !download && <span className="text-muted">Source only</span>}
-        {present && !detail && !installedTab && !update && !item.unsupportedFile && (
-          <span className="text-ok">Installed</span>
-        )}
       </div>
       {item.installFolder && <span className="text-body">Keeps the .eapp for newer Homebrew.</span>}
-      {installed && detail && <span className="text-body">Version {installed} installed</span>}
+      {installed && <span className="text-body">Version {installed} installed</span>}
       {item.unsupportedFile && !item.installFolder ? (
         <span className="text-warning">This .eapp needs Homebrew 0.4.0 and RVX 2.62.</span>
       ) : (
@@ -97,9 +93,7 @@ function Actions({ state, item, installedTab, detail }: ItemProps & { detail?: b
         state.device.info &&
         needed && <span className="text-warning">Requires {needed}</span>
       )}
-      {detail && !state.device.info && (
-        <span className="text-body">Connect your iPod to install.</span>
-      )}
+      {!state.device.info && <span className="text-body">Connect your iPod to install.</span>}
       {operation?.error && (
         <span role="alert" className="break-words text-error">
           {operation.error}
@@ -109,46 +103,58 @@ function Actions({ state, item, installedTab, detail }: ItemProps & { detail?: b
   );
 }
 
-export function HomebrewRow({
-  state,
-  item,
-  onOpen,
-  installedTab,
-}: ItemProps & { onOpen: (origin: DOMRect) => void }) {
+export function HomebrewRow({ state, item, ...row }: ItemProps & RowProps) {
   const { entry, kind, installed, id, update, cart } = item;
+  const needed = homebrewNeeded(state, entry);
   return (
-    <li className="catalog-row">
-      <Artwork entry={entry} />
-      <div className="min-w-0 flex-1">
-        <CatalogTitle onOpen={entry ? onOpen : undefined}>
-          {entry?.name ?? cart?.name ?? id}
-        </CatalogTitle>
-        <span className="ml-2.5 text-xs text-body">
-          {installed ?? entry?.version}
-          {update && entry?.version !== installed && ` → ${entry?.version}`}
-        </span>
-        <p className="mt-0.5 truncate text-xs leading-5 text-body">
-          {kind === "app" ? "App" : "Game"}
-          {entry?.description && ` · ${entry.description}`}
-          {!entry && " · Not in the catalog"}
-        </p>
-      </div>
-      <Actions {...{ item, state, installedTab }} />
-    </li>
+    <CatalogRow
+      {...row}
+      artwork={<Artwork entry={entry} size={36} />}
+      name={entry?.name ?? cart?.name ?? id}
+      version={
+        update && entry?.version !== installed
+          ? `${installed} → ${entry?.version}`
+          : (installed ?? entry?.version ?? undefined)
+      }
+      description={
+        entry ? entry.description || (kind === "app" ? "App" : "Game") : "Not in the catalog"
+      }
+      installed={!!installed}
+      update={update && !needed}
+      warning={
+        item.unsupportedFile
+          ? "Needs Homebrew"
+          : !installed && !entry?.package
+            ? "Source only"
+            : state.device.info && needed
+              ? "Needs Homebrew"
+              : undefined
+      }
+      operation={state.operations[`${kind}/${id}`]}
+    />
   );
 }
 
 export function HomebrewDetails({
-  entry: listing,
+  item,
   state,
   onOpen,
-}: {
-  entry: HomebrewEntry;
-  state: ExtensionsState;
-  onOpen: (id: string) => void;
-}) {
-  const item = homebrewItem(state, listing.kind, listing.id, listing);
-  const entry = item.entry ?? listing;
+}: ItemProps & { onOpen: (id: string) => void }) {
+  const { entry } = item;
+  if (!entry) {
+    return (
+      <CatalogDetails
+        artwork={<Artwork size={56} />}
+        title={item.cart?.name ?? item.id}
+        metadata={<p className="text-sm text-body">Not in the catalog</p>}
+        actions={<Actions item={item} state={state} />}
+      >
+        <p className="text-sm text-body">
+          This {item.kind} is on your iPod. No catalog details are available.
+        </p>
+      </CatalogDetails>
+    );
+  }
   const hasHomebrew = state.catalog.entries.some((entry) => entry.id === "homebrew");
   const screenshots = entry.screenshots.map((url) => ({
     url,
@@ -158,7 +164,7 @@ export function HomebrewDetails({
   }));
   return (
     <CatalogDetails
-      artwork={<Artwork entry={entry} size={72} />}
+      artwork={<Artwork entry={entry} size={56} />}
       title={entry.name}
       metadata={
         <p className="mt-1 text-[13px] text-body">
@@ -167,7 +173,7 @@ export function HomebrewDetails({
           {entry.author && ` · ${entry.author}`}
         </p>
       }
-      actions={<Actions item={item} state={state} detail />}
+      actions={<Actions item={item} state={state} />}
       screenshots={screenshots}
       links={
         <>

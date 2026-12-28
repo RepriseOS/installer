@@ -4,12 +4,10 @@ import React from "react";
 interface SheetProps {
   label: string;
   onDismiss?: () => void;
-  origin?: DOMRect;
-  large?: boolean;
   children: React.ReactNode | ((close: () => void) => React.ReactNode);
 }
 
-export function Sheet({ label, onDismiss, origin, large, children }: SheetProps) {
+export function Sheet({ label, onDismiss, children }: SheetProps) {
   const ref = React.useRef<HTMLDialogElement>(null);
   const reduce = useReducedMotion();
   const [open, setOpen] = React.useState(true);
@@ -19,29 +17,19 @@ export function Sheet({ label, onDismiss, origin, large, children }: SheetProps)
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();
-    if (large) dialog.focus({ preventScroll: true });
     return () => dialog.close();
-  }, [large]);
+  }, []);
 
   function dismiss() {
     if (onDismiss) setOpen(false);
   }
 
-  const anchor = origin
-    ? {
-        x: origin.left + origin.width / 2 - window.innerWidth / 2,
-        y: origin.top + origin.height / 2 - window.innerHeight / 2,
-      }
-    : null;
-  const start = anchor
-    ? { x: anchor.x * 0.12, y: anchor.y * 0.12, scale: 0.88 }
-    : { y: -8, scale: 0.975 };
-  const duration = reduce ? 0 : large ? 0.3 : 0.18;
+  const duration = reduce ? 0 : 0.18;
 
   return (
     <dialog
       ref={ref}
-      className={large ? "sheet-layer outline-none" : "sheet-layer"}
+      className="sheet-layer"
       aria-label={label}
       onCancel={(event) => {
         event.preventDefault();
@@ -57,15 +45,15 @@ export function Sheet({ label, onDismiss, origin, large, children }: SheetProps)
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: reduce ? 0 : 0.18 }}
+            transition={{ duration }}
             onClick={dismiss}
           />
         )}
         {open && (
           <motion.div
             key="panel"
-            className={large ? "sheet detail-sheet" : "sheet small-sheet"}
-            initial={{ opacity: 0, ...start }}
+            className="sheet small-sheet"
+            initial={{ opacity: 0, y: -8, scale: 0.975 }}
             animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
             transition={{ duration, ease: [0.2, 0.78, 0.22, 1] }}
             exit={{

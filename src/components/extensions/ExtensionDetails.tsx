@@ -8,6 +8,7 @@ import {
   isScreenCapture,
   sourceUrl,
 } from "../../lib/catalog";
+import type { InstalledExtension } from "../../lib/extensionDevice";
 import {
   type ExtensionsState,
   entryStatus,
@@ -73,7 +74,7 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
   const screenshots = entry.screenshots.filter(isScreenCapture);
   return (
     <CatalogDetails
-      artwork={<ExtensionIcon entry={entry} size={72} />}
+      artwork={<ExtensionIcon entry={entry} size={56} />}
       title={
         <>
           {entry.name}
@@ -93,6 +94,9 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
             )}{" "}
             · Version {entry.version}
           </p>
+          {status.replacement && (
+            <p className="mt-1 text-xs text-focus">Replaced by {status.replacement.name}</p>
+          )}
           {entry.note && <p className="mt-0.5 text-[12px] text-body">{entry.note}</p>}
         </>
       }
@@ -153,7 +157,23 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
             height={shot.height}
           />
         ))}
+      {entry.changelog?.trim() && (
+        <details className="mt-4 text-[13px] leading-5">
+          <summary className="cursor-pointer font-medium">Release notes</summary>
+          <p className="mt-2 whitespace-pre-wrap text-body">{entry.changelog}</p>
+        </details>
+      )}
       <dl className="detail-facts">
+        {status.compatibility && (
+          <>
+            <dt>Compatibility</dt>
+            <dd className={status.compatibility.compatible ? "text-ok" : "text-warning"}>
+              {status.compatibility.compatible
+                ? (status.compatibility.warning ?? "Compatible with your iPod")
+                : status.compatibility.reason}
+            </dd>
+          </>
+        )}
         <dt>Category</dt>
         <dd>{categoryLabels[categoryOf(entry.category)]}</dd>
         {entry.min_repriseos && (
@@ -191,6 +211,14 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
         <dd>{formatSize(entry.package.size)}</dd>
         <dt>Installs to</dt>
         <dd className="font-mono text-[11.5px] break-all">{extensionFolder}</dd>
+        {state.device.installed.some(
+          (copy) => copy.id === entry.id && copy.folder !== extensionFolder,
+        ) && (
+          <>
+            <dt>Legacy copy</dt>
+            <dd className="font-mono text-xs">/Revola/Extensions/</dd>
+          </>
+        )}
         {entry.release && (
           <>
             <dt>Release</dt>
@@ -208,3 +236,43 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
 };
 
 export { ExtensionDetails };
+
+export function LocalExtensionDetails({
+  state,
+  copies,
+}: {
+  state: ExtensionsState;
+  copies: InstalledExtension[];
+}) {
+  const { id, name, version } = copies[0];
+  const { indicator, steps } = useExtensionOperation(id, state.operations[id], "mb-3");
+  return (
+    <CatalogDetails
+      artwork={<ExtensionIcon size={56} />}
+      title={name || id}
+      metadata={<p className="text-sm text-body">Version {version} · Not in the catalog</p>}
+      actions={
+        <div className="flex flex-col items-end gap-2">
+          {indicator ?? (
+            <Button.Root
+              size="compact"
+              disabled={operationRunning(state) || state.device.status !== "ready"}
+              onClick={() => void removeExtension(id)}
+            >
+              Remove
+            </Button.Root>
+          )}
+          <StartupControl id={id} state={state} />
+        </div>
+      }
+    >
+      {steps}
+      <dl className="detail-facts">
+        <dt>Identifier</dt>
+        <dd>{id}</dd>
+        <dt>Installed in</dt>
+        <dd>{copies.map((copy) => copy.folder).join(", ")}</dd>
+      </dl>
+    </CatalogDetails>
+  );
+}

@@ -24,6 +24,7 @@ export function ScreenshotCarousel({
 }) {
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
+  const [expanded, setExpanded] = useState(false);
   const count = screenshots.length;
   if (!count) return null;
   const multiple = count > 1;
@@ -49,14 +50,21 @@ export function ScreenshotCarousel({
   };
 
   return (
-    <section className="min-w-0" aria-roledescription="carousel" aria-label="Screenshots">
+    <section
+      className="min-w-0"
+      data-expanded={expanded}
+      aria-roledescription="carousel"
+      aria-label="Screenshots"
+    >
       <div className="flex items-center justify-center gap-4">
-        <div className="relative w-full min-w-0 max-w-84 rounded-[14px] bg-[linear-gradient(180deg,#3a3a3d_0%,#1b1b1d_100%)] p-2 shadow-[inset_0_1px_0_#ffffff26,0_10px_24px_#29241c40]">
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: focusable scroller takes arrow keys */}
+        <div
+          className={cn(
+            "relative w-full min-w-0 rounded-[14px] bg-[linear-gradient(180deg,#3a3a3d_0%,#1b1b1d_100%)] p-2 shadow-[inset_0_1px_0_#ffffff26,0_10px_24px_#29241c40]",
+            expanded ? "max-w-164" : "max-w-84",
+          )}
+        >
           <div
             ref={track}
-            tabIndex={multiple ? 0 : undefined}
-            onKeyDown={multiple ? onKeyDown : undefined}
             onScroll={(event) => {
               const element = event.currentTarget;
               setIndex(Math.round(element.scrollLeft / element.clientWidth));
@@ -64,7 +72,18 @@ export function ScreenshotCarousel({
             className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-none rounded-[4px] bg-black [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus [&::-webkit-scrollbar]:hidden"
           >
             {screenshots.map((shot, i) => (
-              <div key={shot.url} className="w-full shrink-0 snap-center snap-always">
+              <button
+                type="button"
+                key={shot.url}
+                tabIndex={i === index ? 0 : -1}
+                aria-label={`${expanded ? "Shrink" : "Enlarge"} screenshot ${i + 1}: ${shot.alt}`}
+                onKeyDown={multiple ? onKeyDown : undefined}
+                onClick={() => setExpanded(!expanded)}
+                className={cn(
+                  "w-full shrink-0 snap-center snap-always focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
+                  expanded ? "cursor-zoom-out" : "cursor-zoom-in",
+                )}
+              >
                 <img
                   className="block aspect-4/3 h-auto w-full object-contain [image-rendering:pixelated]"
                   src={shot.url}
@@ -74,7 +93,7 @@ export function ScreenshotCarousel({
                   loading={i === 0 ? "eager" : "lazy"}
                   draggable={false}
                 />
-              </div>
+              </button>
             ))}
           </div>
           <span

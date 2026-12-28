@@ -34,7 +34,13 @@ import {
   updateAll,
 } from "../src/lib/extensions.ts";
 import { parseHomebrewCatalog } from "../src/lib/homebrew.ts";
-import { homebrewItem, homebrewNeeded, marketplace } from "../src/lib/marketplace.ts";
+import {
+  homebrewItem,
+  homebrewNeeded,
+  itemKey,
+  libraryView,
+  marketplace,
+} from "../src/lib/marketplace.ts";
 
 const base = "https://example.test/catalog/catalog-v1.json";
 const packages = new Map();
@@ -1023,4 +1029,73 @@ test("apps and games use the newest format supported by both Homebrew and RVX", 
   assert.equal(item().unsupportedFile, true);
   assert.equal(item().installFolder, false);
   assert.match(homebrewNeeded(state, item().entry), /2.62/);
+});
+
+test("Browse stays scoped while Installed, Updates and the badge span the library", () => {
+  const balance = entry("balance", { version: "1.1.0" });
+  const state = {
+    catalog: { entries: [balance] },
+    device: {
+      info: device,
+      installed: [entry("balance"), entry("homebrew")],
+      apps: [{ id: "dice", version: "1.0" }],
+      games: [{ id: "dice", version: "1.0" }],
+    },
+  };
+  const packages = ["app", "game"].map((kind) => ({
+    id: "dice",
+    kind,
+    name: kind === "game" ? "Dice game" : "Dice roller",
+    version: "1.1",
+    package: { url: "dice.zip" },
+  }));
+  function view(tab, query = "") {
+    return libraryView(state, packages, {
+      tab,
+      section: "extension",
+      category: "all",
+      query,
+      compatibleOnly: false,
+    });
+  }
+  assert.deepEqual(view("browse").items.map(itemKey), ["extension/balance"]);
+  assert.deepEqual(view("installed").items.map(itemKey), [
+    "extension/balance",
+    "extension/homebrew",
+    "app/dice",
+    "game/dice",
+  ]);
+  assert.deepEqual(view("updates").items.map(itemKey), [
+    "extension/balance",
+    "app/dice",
+    "game/dice",
+  ]);
+  for (const tab of ["browse", "installed", "updates"]) {
+    assert.equal(view(tab, "roller").updateCount, 3);
+  }
+  assert.deepEqual(view("updates", "roller").items.map(itemKey), ["app/dice"]);
+  state.device.apps[0].version = "1.1";
+  assert.equal(view("browse").updateCount, 2);
+});
+
+test("folder and cartridge with the same ID keep separate selection and removal targets", () => {
+  const state = {
+    catalog: { entries: [] },
+    device: {
+      info: device,
+      installed: [],
+      games: [{ id: "loop", version: "1.0" }],
+      carts: [{ kind: "game", cartId: "loop", file: "loop.pbg", version: "2.0", name: "Loop" }],
+    },
+  };
+  const { items } = libraryView(state, [], {
+    tab: "installed",
+    section: "extension",
+    category: "all",
+    query: "",
+    compatibleOnly: false,
+  });
+  assert.deepEqual(items.map(itemKey), ["game/loop", "game/loop/cart/loop"]);
+  assert.equal(items[0].cart, undefined);
+  assert.equal(items[1].cart.file, "loop.pbg");
 });

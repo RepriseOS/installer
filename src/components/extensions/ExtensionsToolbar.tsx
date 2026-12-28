@@ -1,4 +1,3 @@
-import { Select } from "@base-ui/react/select";
 import { categoryLabels, categoryOf } from "../../lib/catalog";
 import { cn } from "../../lib/cn";
 import { type ExtensionsState, operationRunning } from "../../lib/extensions";
@@ -73,7 +72,7 @@ export function ExtensionsToolbar({
           type="search"
           value={filters.query}
           onChange={(event) => change({ query: event.target.value })}
-          aria-label="Search this section"
+          aria-label={filters.tab === "browse" ? "Search this section" : "Search all items"}
           placeholder="Search"
           className="min-w-0 flex-1 text-ink outline-none placeholder:text-muted"
         />
@@ -82,12 +81,13 @@ export function ExtensionsToolbar({
   );
 }
 
+export const sectionNames = { extension: "Extensions", app: "Apps", game: "Games" };
+
 const sections = [
-  ["extension", "Extensions", "M3 4h6a3 3 0 1 1 6 0h5v6a3 3 0 1 1 0 6v5H3v-6a3 3 0 1 0 0-6z"],
-  ["app", "Apps", "M4 7h16l1 14H3L4 7z M8 9V6a4 4 0 0 1 8 0v3"],
+  ["extension", "M3 4h6a3 3 0 1 1 6 0h5v6a3 3 0 1 1 0 6v5H3v-6a3 3 0 1 0 0-6z"],
+  ["app", "M4 7h16l1 14H3L4 7z M8 9V6a4 4 0 0 1 8 0v3"],
   [
     "game",
-    "Games",
     "M8 6h8c4 0 5 5 6 11 0 3-3 3-5 0l-2-2H9l-2 2c-2 3-5 3-5 0C3 11 4 6 8 6Z M6 11h4m-2-2v4m7-1h.1m2-2h.1",
   ],
 ] as const;
@@ -108,16 +108,13 @@ export function LibraryFilters({ state, filters, change }: ToolbarProps) {
     <>
       <nav aria-label="Library" className="flex flex-col gap-0.5 select-none">
         <h2 className="sidebar-heading">Library</h2>
-        {sections.map(([section, name, path]) => (
+        {sections.map(([section, path]) => (
           <button
             type="button"
             key={section}
-            aria-pressed={filters.section === section}
-            className={cn(
-              "flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-sm focus-visible:outline-focus",
-              section === filters.section ? "bg-ink/10 font-medium text-ink" : "hover:bg-ink/5",
-            )}
-            onClick={() => change({ section })}
+            aria-pressed={filters.tab === "browse" && filters.section === section}
+            className="flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-sm hover:bg-ink/5 focus-visible:outline-focus aria-pressed:bg-ink/10 aria-pressed:font-medium"
+            onClick={() => change({ section, tab: "browse" })}
           >
             <svg
               width="17"
@@ -132,60 +129,29 @@ export function LibraryFilters({ state, filters, change }: ToolbarProps) {
             >
               <path d={path} />
             </svg>
-            {name}
+            {sectionNames[section]}
           </button>
         ))}
       </nav>
       {filters.tab === "browse" && (
-        <div className="mx-2 mt-4 space-y-3 border-t border-line pt-4 text-xs text-body select-none">
+        <div className="mt-4 border-t border-line pt-4 text-[13px] text-body">
           {filters.section === "extension" && categories.length > 1 && (
-            <Select.Root<Filters["category"]>
-              items={options}
-              value={filters.category}
-              onValueChange={(category) => {
-                if (category) change({ category });
-              }}
-            >
-              <Select.Label className="mb-1.5 block">Category</Select.Label>
-              <Select.Trigger className="glass-button glass-button-neutral flex h-[26px] w-full items-center justify-between rounded-[5px] border border-line pl-2 text-[13px] text-ink focus-visible:outline-focus">
-                <Select.Value />
-                <Select.Icon className="grid h-full w-5 place-items-center border-l border-line">
-                  <svg
-                    width="10"
-                    height="14"
-                    viewBox="0 0 10 14"
-                    stroke="currentColor"
-                    fill="none"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M2 5l3-3 3 3M2 9l3 3 3-3" />
-                  </svg>
-                </Select.Icon>
-              </Select.Trigger>
-              <Select.Portal>
-                <Select.Positioner className="z-50" sideOffset={4} align="start">
-                  <Select.Popup className="w-[var(--anchor-width)] rounded-md border border-line bg-panel p-1 text-[13px] text-ink shadow-lg outline-none select-none">
-                    <Select.List className="max-h-[var(--available-height)] overflow-y-auto">
-                      {options.map(({ value, label }) => (
-                        <Select.Item
-                          key={value}
-                          value={value}
-                          className="relative cursor-default rounded-sm py-1 pr-1 pl-5 outline-none data-highlighted:bg-accent data-highlighted:text-on-accent"
-                        >
-                          <Select.ItemIndicator className="absolute left-1">✓</Select.ItemIndicator>
-                          <Select.ItemText>{label}</Select.ItemText>
-                        </Select.Item>
-                      ))}
-                    </Select.List>
-                  </Select.Popup>
-                </Select.Positioner>
-              </Select.Portal>
-            </Select.Root>
+            <nav aria-label="Categories" className="mb-4 flex flex-col gap-0.5">
+              <h2 className="sidebar-heading">Categories</h2>
+              {options.map(({ value, label }) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={filters.category === value}
+                  className="cursor-pointer rounded-md px-3 py-1.5 text-left hover:bg-ink/5 focus-visible:outline-focus aria-pressed:bg-accent/10 aria-pressed:font-medium aria-pressed:text-focus"
+                  onClick={() => change({ category: value })}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
           )}
-          <label className="flex cursor-pointer items-center gap-2 select-none">
+          <label className="mx-2 flex cursor-pointer items-center gap-2 select-none">
             <input
               type="checkbox"
               className="installer-checkbox"
