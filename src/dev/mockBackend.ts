@@ -192,7 +192,6 @@ export function createMockBackend(
             games: [...packages.game.values()],
             carts: [...carts.values()],
             installed: [...copies.values()].map((copy: InstalledCopy) => ({
-              folder: "/Reprise/Extensions/",
               firmware_id: "660eb6ff",
               ...copy,
               requires: copy.requires ?? [],

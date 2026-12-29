@@ -211,14 +211,6 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
         <dd>{formatSize(entry.package.size)}</dd>
         <dt>Installs to</dt>
         <dd className="font-mono text-[11.5px] break-all">{extensionFolder}</dd>
-        {state.device.installed.some(
-          (copy) => copy.id === entry.id && copy.folder !== extensionFolder,
-        ) && (
-          <>
-            <dt>Legacy copy</dt>
-            <dd className="font-mono text-xs">/Revola/Extensions/</dd>
-          </>
-        )}
         {entry.release && (
           <>
             <dt>Release</dt>
@@ -271,7 +263,7 @@ export function LocalExtensionDetails({
         <dt>Identifier</dt>
         <dd>{id}</dd>
         <dt>Installed in</dt>
-        <dd>{copies.map((copy) => copy.folder).join(", ")}</dd>
+        <dd>{extensionFolder}</dd>
       </dl>
     </CatalogDetails>
   );

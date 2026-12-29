@@ -1,7 +1,7 @@
 use super::{
     mounts::{discover, inspect, read_mounts},
     package::parse,
-    storage::{folder, inventory, remove, PRIMARY},
+    storage::{checked_folder, inventory, remove, PRIMARY},
     *,
 };
 use sha2::{Digest, Sha256};
@@ -140,7 +140,7 @@ fn replace_installed_v4_extensions() {
         device: firmware::identify(&core("0.5.2", 0x20006), "iPod".into()).unwrap(),
         token: "test".into(),
     };
-    let dir = folder(tmp.path(), PRIMARY, true).unwrap().unwrap();
+    let dir = checked_folder(tmp.path(), PRIMARY, true).unwrap().unwrap();
     for key in old.manifest().components["extensions"].files.keys() {
         let bytes = old.file("extensions", key).unwrap();
         assert_eq!(word(bytes, 32), Some(4));
@@ -187,10 +187,8 @@ fn mounted_install_update_and_remove() {
         .contains("required library"));
     write(&mount, request("dsp", "1.0.0", 74, None)).unwrap();
     write(&mount, ext()).unwrap();
-    assert!(remove(&mount, "dsp", PRIMARY)
-        .unwrap_err()
-        .contains("Required by"));
-    let dir = folder(root, PRIMARY, false).unwrap().unwrap();
+    assert!(remove(&mount, "dsp").unwrap_err().contains("Required by"));
+    let dir = checked_folder(root, PRIMARY, false).unwrap().unwrap();
     fs::rename(dir.join("crossfeed.rvx"), dir.join("custom-name.rvx")).unwrap();
     write(&mount, request("crossfeed", "1.1.0", 81, Some("dsp"))).unwrap();
     let installed = inventory(root).unwrap();
@@ -217,8 +215,8 @@ fn mounted_install_update_and_remove() {
         "1.84"
     );
     fs::remove_file(dir.join("newer.rvx")).unwrap();
-    remove(&mount, "crossfeed", PRIMARY).unwrap();
-    remove(&mount, "dsp", PRIMARY).unwrap();
+    remove(&mount, "crossfeed").unwrap();
+    remove(&mount, "dsp").unwrap();
     assert!(inventory(root).unwrap().is_empty());
 
     let pkg = request("sample", "1.0.0", 74, None);
@@ -268,61 +266,6 @@ fn repository_must_be_an_https_url() {
     assert!(parse(&with(b"https://example.org/r")).is_ok());
     assert!(parse(&with(b"http://example.org/r\0")).is_err());
     assert!(parse(&with(b"https://\0\0\0\0\0\0\0\0\0\0\0\0\0")).is_err());
-}
-
-#[test]
-fn extension_data_moves_to_reprise_on_firmware_that_reads_it() {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path();
-    fs::create_dir_all(root.join("iPod_Control/Device")).unwrap();
-    fs::write(root.join("cfw-loader.bin"), vec![0; 0x25220]).unwrap();
-    let old = root.join("Revola/Data/Extensions");
-    let new = root.join("Reprise/Data/Extensions");
-    let probe = || read_mounts(vec![root.into()], None).unwrap().unwrap();
-
-    // The 0.4.0 firmware reads /Revola/Data: the folder stays.
-    fs::create_dir_all(old.join("night-shift/.settings")).unwrap();
-    fs::write(old.join("night-shift/.settings/0001"), b"on").unwrap();
-    fs::write(root.join("osos-cfw.bin"), image("0.4.0")).unwrap();
-    assert!(probe().snapshot.is_some());
-    assert!(old.join("night-shift/.settings/0001").is_file());
-    assert!(!root.join("Reprise/Data").exists());
-
-    let mut dev = core("Development", 0x10059);
-    fs::write(root.join("osos-cfw.bin"), &dev).unwrap();
-    assert!(probe().snapshot.is_some());
-    assert!(old.join("night-shift/.settings/0001").is_file());
-
-    dev.extend_from_slice(b"/Reprise/Data/Extensions/\0");
-    fs::write(root.join("osos-cfw.bin"), dev).unwrap();
-    assert!(probe().snapshot.is_some());
-    assert_eq!(
-        fs::read(new.join("night-shift/.settings/0001")).unwrap(),
-        b"on"
-    );
-    assert!(!root.join("Revola").join("Data").exists());
-    assert!(probe().snapshot.is_some());
-    assert_eq!(
-        fs::read(new.join("night-shift/.settings/0001")).unwrap(),
-        b"on"
-    );
-
-    // A folder already on the Reprise side is kept; the others still move.
-    fs::create_dir_all(old.join("night-shift/.settings")).unwrap();
-    fs::write(old.join("night-shift/.settings/0001"), b"stale").unwrap();
-    fs::create_dir_all(old.join("balance")).unwrap();
-    fs::write(old.join("balance/left"), b"3").unwrap();
-    assert!(probe().snapshot.is_some());
-    assert_eq!(
-        fs::read(new.join("night-shift/.settings/0001")).unwrap(),
-        b"on"
-    );
-    assert_eq!(fs::read(new.join("balance/left")).unwrap(), b"3");
-    assert_eq!(
-        fs::read(old.join("night-shift/.settings/0001")).unwrap(),
-        b"stale"
-    );
-    assert!(!old.join("balance").exists());
 }
 
 #[test]
@@ -563,7 +506,7 @@ fn read_connected_ipod() {
         .expect("mount a RepriseOS iPod");
     println!("{:?}", m.device);
     for item in inventory(&m.root).unwrap() {
-        println!("{} {} {}", item.folder, item.id, item.version);
+        println!("{} {}", item.id, item.version);
     }
 }
 
@@ -594,9 +537,9 @@ fn local_artifacts() {
         .unwrap();
     }
     assert_eq!(inventory(root.path()).unwrap().len(), 5);
-    assert!(remove(&m, "dsp", PRIMARY).is_err());
-    remove(&m, "crossfeed", PRIMARY).unwrap();
-    remove(&m, "dsp", PRIMARY).unwrap();
+    assert!(remove(&m, "dsp").is_err());
+    remove(&m, "crossfeed").unwrap();
+    remove(&m, "dsp").unwrap();
 }
 
 #[test]

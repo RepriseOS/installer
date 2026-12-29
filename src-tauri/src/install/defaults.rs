@@ -93,9 +93,7 @@ impl<'a> Plan<'a> {
             destination: copy.path.clone(),
             overwrite: false,
         };
-        let removable = self.can_remove
-            && copy.path.starts_with("/Reprise/Extensions/")
-            && options.validate().is_ok();
+        let removable = self.can_remove && options.validate().is_ok();
         self.catalog
             .replacement(&copy.id)
             .filter(|id| removable && self.selected.contains_key(*id))
@@ -107,11 +105,9 @@ impl<'a> Plan<'a> {
         let (Some(copy), None) = (copies.next(), copies.next()) else {
             return false;
         };
-        copy.path.starts_with("/Reprise/Extensions/")
-            && self
-                .selected
-                .get(id)
-                .is_some_and(|r| copy.sha256.as_deref() == Some(r.package.sha256.as_str()))
+        self.selected
+            .get(id)
+            .is_some_and(|r| copy.sha256.as_deref() == Some(r.package.sha256.as_str()))
     }
 
     fn candidate(&self, id: &str) -> std::result::Result<Option<&'a Release>, String> {
@@ -119,8 +115,8 @@ impl<'a> Plan<'a> {
         let installed = copies.next();
         let wanted = self.selected.get(id).copied();
         if let Some(copy) = installed {
-            if copies.next().is_some() || !copy.path.starts_with("/Reprise/Extensions/") {
-                return Err(format!("Preserving duplicate or legacy extension {id}"));
+            if copies.next().is_some() {
+                return Err(format!("Preserving duplicate extension {id}"));
             }
             let known = copy
                 .sha256

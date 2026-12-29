@@ -32,10 +32,7 @@ fn compatible(sdk: u32, minimum: u32, target: u32, api: u32, firmware: u32) -> b
 }
 
 pub(super) fn destination(id: &str, inventory: &ExtensionInventory) -> Result<(String, bool)> {
-    let mut matches = inventory
-        .files
-        .iter()
-        .filter(|f| f.id == id && f.path.starts_with(PRIMARY));
+    let mut matches = inventory.files.iter().filter(|f| f.id == id);
     if let Some(old) = matches.next() {
         let options = UploadOptions {
             destination: old.path.clone(),
@@ -179,7 +176,7 @@ mod tests {
             target,
         };
         inventory.files = vec![
-            file("/Revola/Extensions/renamed.rvx", "dsp", api),
+            file("/Reprise/Extensions/renamed.rvx", "dsp", api),
             file("/Reprise/Extensions/My old EQ.rvx", "equalizer", 0x20001),
             file("/Reprise/Extensions/HOMEBREW.rvx", "", 0),
             file("/Reprise/Extensions/custom.rvx", "third-party", 0x20001),
