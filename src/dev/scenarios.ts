@@ -405,7 +405,7 @@ export const scenarios: Scenario[] = [
     label: "Files that would not delete",
     screen: "installation",
     mode: "uninstall",
-    leftovers: ["/Reprise, /Revola/Extensions, /Revola/Data or /themes"],
+    leftovers: ["/Reprise or /themes"],
   },
   {
     id: "uninstall-removal-stopped",

@@ -123,12 +123,11 @@ test("an open catalog picks up new screenshots and keeps them if the next refres
 
 function simulatedDevice(copies = [], info = device) {
   const installed = new Map();
-  function store(id, version, folder, api, sdk) {
+  function store(id, version, api, sdk, file = id) {
     const entry = document.extensions.find((item) => item.id === id);
-    installed.set(folder + id, {
+    installed.set(file, {
       id,
       version,
-      folder,
       name: entry.name,
       requires: entry.requires,
       library: entry.category === "library",
@@ -137,21 +136,23 @@ function simulatedDevice(copies = [], info = device) {
       sdk: sdk ?? api ?? entry.api,
     });
   }
-  store("balance", "0.1.0", "/Reprise/Extensions/");
-  store("night-shift", "0.0.9", "/Revola/Extensions/");
+  store("balance", "0.1.0");
+  store("night-shift", "0.0.9");
   for (const copy of copies) store(...copy);
   return {
     async read() {
+      // The installer lists the files by path.
+      const files = [...installed.keys()].sort().map((file) => installed.get(file));
       return {
         mounts: "first",
-        snapshot: { device: { ...info, token: "first" }, installed: [...installed.values()] },
+        snapshot: { device: { ...info, token: "first" }, installed: files },
       };
     },
     async write({ id, version }) {
-      store(id, version, "/Reprise/Extensions/");
+      store(id, version);
     },
-    async remove(id, folder) {
-      installed.delete(folder + id);
+    async remove(id) {
+      for (const [file, copy] of installed) if (copy.id === id) installed.delete(file);
     },
   };
 }
@@ -203,13 +204,13 @@ test("installed copies are judged by their own API and the loader's choice", asy
   configureExtensions({
     fetch: fakeFetch(),
     device: simulatedDevice([
-      ["night-shift", "0.2.0", "/Reprise/Extensions/", "1.90"],
-      ["crossfeed", "0.2.0", "/Reprise/Extensions/", "1.90"],
+      ["night-shift", "0.2.0", "1.90", undefined, "a-newer-copy"],
+      ["crossfeed", "0.2.0", "1.90"],
     ]),
     catalogUrl: base,
   });
   await loadExtensions();
-  // The too-new /Reprise copy is skipped, so the /Revola copy runs and can update.
+  // The too-new copy is skipped, so the other one runs and can update.
   assert.equal(installedVersion("night-shift"), "0.0.9");
   assert.deepEqual(installedCompatibility("night-shift"), { compatible: true });
   assert.deepEqual(
@@ -228,8 +229,8 @@ test("a copy whose required library the firmware skips does not load either", as
   configureExtensions({
     fetch: fakeFetch(),
     device: simulatedDevice([
-      ["dsp", "0.2.0", "/Reprise/Extensions/", "1.90"],
-      ["crossfeed", "0.1.0", "/Reprise/Extensions/"],
+      ["dsp", "0.2.0", "1.90"],
+      ["crossfeed", "0.1.0"],
     ]),
     catalogUrl: base,
   });
@@ -243,7 +244,7 @@ test("a copy whose required library the firmware skips does not load either", as
 test("a library copy the firmware skips is reinstalled with its dependent", async () => {
   configureExtensions({
     fetch: fakeFetch(),
-    device: simulatedDevice([["dsp", "0.2.0", "/Reprise/Extensions/", "1.90"]]),
+    device: simulatedDevice([["dsp", "0.2.0", "1.90"]]),
     catalogUrl: base,
   });
   await loadExtensions();
@@ -263,7 +264,7 @@ test("a library copy the firmware skips is reinstalled with its dependent", asyn
 test("an update the iPod cannot load leaves the installed copy compatible", async () => {
   configureExtensions({
     fetch: fakeFetch(),
-    device: simulatedDevice([["future", "0.0.1", "/Reprise/Extensions/", "1.78"]]),
+    device: simulatedDevice([["future", "0.0.1", "1.78"]]),
     catalogUrl: base,
   });
   await loadExtensions();
@@ -289,9 +290,9 @@ test("a firmware with an SDK floor refuses older builds and offers rebuilt relea
       url === base ? Response.json(rebuilt) : new Response("missing", { status: 404 }),
     device: simulatedDevice(
       [
-        ["night-shift", "0.1.2", "/Reprise/Extensions/", "1.84", "1.84"],
-        ["crossfeed", "0.1.1", "/Reprise/Extensions/", "1.84", "1.86"],
-        ["dsp", "0.1.0", "/Reprise/Extensions/", "1.74", "1.85"],
+        ["night-shift", "0.1.2", "1.84", "1.84"],
+        ["crossfeed", "0.1.1", "1.84", "1.86"],
+        ["dsp", "0.1.0", "1.74", "1.85"],
       ],
       floor,
     ),
@@ -332,7 +333,7 @@ test("a firmware with an SDK floor refuses older builds and offers rebuilt relea
 test("a firmware without an SDK floor loads every build of its major", async () => {
   configureExtensions({
     fetch: fakeFetch(),
-    device: simulatedDevice([["night-shift", "0.1.2", "/Reprise/Extensions/", "1.81", "1.81"]]),
+    device: simulatedDevice([["night-shift", "0.1.2", "1.81", "1.81"]]),
     catalogUrl: base,
   });
   await loadExtensions();
@@ -407,7 +408,7 @@ test("downloads must match the catalog checksum", async () => {
   await assert.rejects(downloadPackage(balance, tampered), /checksum/);
 });
 
-test("install adds libraries, updates replace legacy copies and removal respects dependents", async () => {
+test("install adds libraries, updates replace the copy and removal respects dependents", async () => {
   configureExtensions({
     fetch: fakeFetch(),
     device: simulatedDevice(),
@@ -441,8 +442,8 @@ test("install adds libraries, updates replace legacy copies and removal respects
   assert.deepEqual(
     getExtensionsState()
       .device.installed.filter((item) => item.id === "night-shift")
-      .map((item) => [item.folder, item.version]),
-    [["/Reprise/Extensions/", "0.1.0"]],
+      .map((item) => item.version),
+    ["0.1.0"],
   );
 
   await removeExtension("dsp");
@@ -875,7 +876,7 @@ test("startup changes use the mounted device and request a restart", async () =>
 test("a deprecated extension updates to its replacement and leaves browsing", async () => {
   const successor = entry("manager", { version: "0.3.0" });
   const old = { ...entry("old-manager"), deprecated: "Renamed.", replacement: "manager" };
-  let installed = [{ ...old, folder: "/Reprise/Extensions/", library: false, sdk: old.api }];
+  let installed = [{ ...old, library: false, sdk: old.api }];
   let failWrite = true;
   const mock = {
     async read() {
@@ -888,7 +889,6 @@ test("a deprecated extension updates to its replacement and leaves browsing", as
         {
           ...successor,
           version,
-          folder: "/Reprise/Extensions/",
           sdk: successor.api,
           library: false,
         },
@@ -943,9 +943,7 @@ test("a deprecated extension updates to its replacement and leaves browsing", as
 test("installing a replacement removes what it replaces and keeps it off", async () => {
   const successor = entry("manager", { version: "0.3.0" });
   const old = { ...entry("old-manager"), deprecated: "Renamed.", replacement: "manager" };
-  let installed = [
-    { ...old, folder: "/Reprise/Extensions/", library: false, sdk: old.api, enabled: false },
-  ];
+  let installed = [{ ...old, library: false, sdk: old.api, enabled: false }];
   const off = [];
   const mock = {
     async read() {
@@ -957,7 +955,6 @@ test("installing a replacement removes what it replaces and keeps it off", async
         {
           ...successor,
           version,
-          folder: "/Reprise/Extensions/",
           sdk: successor.api,
           library: false,
         },

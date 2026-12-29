@@ -53,8 +53,6 @@ pub struct DeviceInfo {
     model: String,
     model_number: Option<String>,
     #[serde(skip)]
-    uses_reprise_data: bool,
-    #[serde(skip)]
     retired_theme_packs: bool,
     eject_reboot: bool,
     repriseos: String,
@@ -106,7 +104,6 @@ pub struct Installed {
     id: String,
     name: String,
     version: String,
-    folder: String,
     requires: Vec<String>,
     #[serde(skip)]
     path: PathBuf,
@@ -178,10 +175,10 @@ pub async fn write_extension(
 }
 
 #[tauri::command]
-pub async fn remove_extension(token: String, id: String, folder: String) -> Result<()> {
+pub async fn remove_extension(token: String, id: String) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = EDIT.lock().map_err(|e| e.to_string())?;
-        storage::remove(&mounts::selected(&token)?, &id, &folder)
+        storage::remove(&mounts::selected(&token)?, &id)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -234,7 +234,6 @@ pub(super) fn read_mounts(
     }
     let snapshot = match discover(&roots)? {
         Some(m) => {
-            super::storage::migrate_data(&m.root, &m.device);
             super::storage::remove_themes(&m.root, &m.device);
             super::storage::remove_root_firmware(&m.root, &m.device);
             let (mut installed, unrecognized) = super::storage::scan(&m.root)?;

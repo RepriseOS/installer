@@ -10,7 +10,6 @@ use std::{
 };
 
 pub(super) const PRIMARY: &str = "/Reprise/Extensions/";
-const LEGACY: &str = "/Revola/Extensions/";
 /// The firmware image and the companion loader after 0.4.0, under this folder.
 pub(super) const FIRMWARE_FOLDER: &str = "Reprise/Firmware";
 pub(super) const FIRMWARE_FILES: [&str; 2] = ["reprise.bin", "loader.bin"];
@@ -42,65 +41,6 @@ pub(super) fn directory(path: &Path) -> bool {
 
 pub(super) fn file(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && !link(&m))
-}
-
-/// Moves the extension data folders a RepriseOS release through 0.4.0 kept
-/// under /Revola/Data/Extensions to /Reprise/Data/Extensions, where later
-/// firmware reads them. Only runs for such firmware; an older one would lose
-/// its settings. A folder already present on the Reprise side is kept and its
-/// Revola copy left behind. Failures only print; the device still lists.
-pub(super) fn migrate_data(root: &Path, device: &DeviceInfo) {
-    let old = root.join("Revola").join("Data");
-    let old_extensions = old.join("Extensions");
-    if !device.uses_reprise_data
-        || !directory(&root.join("Revola"))
-        || !directory(&old)
-        || !directory(&old_extensions)
-    {
-        return;
-    }
-    let new = root.join("Reprise").join("Data");
-    let new_extensions = new.join("Extensions");
-    let moved = (|| -> io::Result<()> {
-        for dir in [root.join("Reprise"), new.clone()] {
-            match fs::symlink_metadata(&dir) {
-                Ok(m) if m.is_dir() && !link(&m) => (),
-                Ok(_) => return Err(io::ErrorKind::AlreadyExists.into()),
-                Err(e) if e.kind() == io::ErrorKind::NotFound => fs::create_dir(&dir)?,
-                Err(e) => return Err(e),
-            }
-        }
-        match fs::symlink_metadata(&new_extensions) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                fs::rename(&old_extensions, &new_extensions)?;
-            }
-            Ok(m) if m.is_dir() && !link(&m) => {
-                for entry in fs::read_dir(&old_extensions)? {
-                    let from = entry?.path();
-                    let Some(name) = from.file_name() else {
-                        continue;
-                    };
-                    let to = new_extensions.join(name);
-                    if directory(&from) && fs::symlink_metadata(&to).is_err() {
-                        fs::rename(&from, &to)?;
-                    }
-                }
-                // Gone once every folder moved; otherwise the rest stays.
-                let _ = fs::remove_dir(&old_extensions);
-            }
-            Ok(_) => return Err(io::ErrorKind::AlreadyExists.into()),
-            Err(e) => return Err(e),
-        }
-        Ok(())
-    })();
-    if let Err(e) = moved {
-        eprintln!(
-            "Extension data: could not move {} to {}: {e}",
-            old_extensions.display(),
-            new_extensions.display()
-        );
-    }
-    let _ = fs::remove_dir(&old);
 }
 
 /// Removes the theme packs a RepriseOS release through 0.4.0 read from
@@ -187,13 +127,6 @@ pub(super) fn write_file(path: &Path, bytes: &[u8], replace: bool) -> io::Result
     }
 }
 
-pub(super) fn folder(root: &Path, which: &str, create: bool) -> Result<Option<PathBuf>> {
-    if ![PRIMARY, LEGACY].contains(&which) {
-        return Err("Unknown extension folder".into());
-    }
-    checked_folder(root, which, create)
-}
-
 pub(super) fn checked_folder(root: &Path, which: &str, create: bool) -> Result<Option<PathBuf>> {
     let mut dir = root.to_path_buf();
     for part in which.trim_matches('/').split('/') {
@@ -220,10 +153,7 @@ pub(super) fn inventory(root: &Path) -> Result<Vec<Installed>> {
 pub(super) fn scan(root: &Path) -> Result<(Vec<Installed>, Vec<String>)> {
     let mut files = Vec::new();
     let mut unrecognized = Vec::new();
-    for which in [PRIMARY, LEGACY] {
-        let Some(dir) = folder(root, which, false)? else {
-            continue;
-        };
+    if let Some(dir) = checked_folder(root, PRIMARY, false)? {
         for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
             let path = entry.map_err(|e| e.to_string())?.path();
             if !path
@@ -236,7 +166,7 @@ pub(super) fn scan(root: &Path) -> Result<(Vec<Installed>, Vec<String>)> {
                 continue;
             }
             let m = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
-            let display = || format!("{which}{}", path.file_name().unwrap().to_string_lossy());
+            let display = || format!("{PRIMARY}{}", path.file_name().unwrap().to_string_lossy());
             if !m.is_file() || link(&m) || m.len() > MAX_PACKAGE as u64 {
                 unrecognized.push(display());
                 continue;
@@ -258,7 +188,6 @@ pub(super) fn scan(root: &Path) -> Result<(Vec<Installed>, Vec<String>)> {
                     api: super::api_text(pkg.minimum),
                     firmware_id: format!("{:08x}", pkg.target),
                     sdk: super::api_text(pkg.sdk),
-                    folder: which.into(),
                     path,
                 });
             } else {
@@ -295,10 +224,8 @@ pub(super) fn write(
             return Err(format!("Missing required library {dep}"));
         }
     }
-    let mut copies = installed
-        .iter()
-        .filter(|e| e.folder == PRIMARY && e.id == pkg.id);
-    let dir = folder(&mount.root, PRIMARY, true)?.unwrap();
+    let mut copies = installed.iter().filter(|e| e.id == pkg.id);
+    let dir = checked_folder(&mount.root, PRIMARY, true)?.unwrap();
     let existing = copies.next();
     if copies.next().is_some() {
         return Err(format!("Multiple copies of {} in {PRIMARY}", pkg.id));
@@ -309,20 +236,18 @@ pub(super) fn write(
     write_file(&path, &request.data, existing.is_some()).map_err(|e| e.to_string())
 }
 
-pub(super) fn remove(mount: &Mount, id: &str, which: &str) -> Result<()> {
-    if !valid_id(id) || ![PRIMARY, LEGACY].contains(&which) {
+pub(super) fn remove(mount: &Mount, id: &str) -> Result<()> {
+    if !valid_id(id) {
         return Err("Invalid extension".into());
     }
     let installed = inventory(&mount.root)?;
-    if !installed.iter().any(|e| e.id == id && e.folder != which) {
-        if let Some(user) = installed
-            .iter()
-            .find(|e| e.requires.iter().any(|dep| dep == id))
-        {
-            return Err(format!("Required by {}", user.name));
-        }
+    if let Some(user) = installed
+        .iter()
+        .find(|e| e.requires.iter().any(|dep| dep == id))
+    {
+        return Err(format!("Required by {}", user.name));
     }
-    for entry in installed.iter().filter(|e| e.folder == which && e.id == id) {
+    for entry in installed.iter().filter(|e| e.id == id) {
         fs::remove_file(&entry.path).map_err(|e| e.to_string())?;
     }
     Ok(())

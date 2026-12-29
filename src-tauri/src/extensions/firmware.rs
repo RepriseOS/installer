@@ -50,7 +50,6 @@ pub(super) fn identify(payload: &[u8], model: String) -> Option<DeviceInfo> {
     let capabilities = capabilities(payload);
     let uses_reprise_data = locate(payload, b"/Reprise/Data/Extensions/\0").is_some();
     Some(DeviceInfo {
-        uses_reprise_data,
         // The core dropped its theme packs when it introduced RVX 1.91.
         retired_theme_packs: uses_reprise_data
             && capabilities.is_some_and(|(api, _)| api >= 0x1005b),

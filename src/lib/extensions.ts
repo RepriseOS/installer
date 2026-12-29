@@ -156,11 +156,9 @@ function loads(copy: InstalledExtension, current = state) {
   return !info || checkCompatibility(copy, info).compatible;
 }
 
-/** The loader uses the first valid copy in path order, with /Reprise first. */
+/** The loader uses the first valid copy in path order. */
 function activeCopy(id: string, current = state) {
-  const copies = current.device.installed
-    .filter((item) => item.id === id)
-    .sort((a, b) => Number(b.folder === extensionFolder) - Number(a.folder === extensionFolder));
+  const copies = current.device.installed.filter((item) => item.id === id);
   return copies.find((item) => loads(item, current)) ?? copies[0];
 }
 
@@ -416,19 +414,9 @@ export async function installExtension(requested: string) {
         }
       },
     },
-    ...order
-      .filter((entry) =>
-        state.device.installed.some(
-          (installed) => installed.id === entry.id && installed.folder === "/Revola/Extensions/",
-        ),
-      )
-      .map((entry) => ({
-        label: `Remove the old ${entry.name} from /Revola/Extensions/`,
-        run: () => device.remove(entry.id, "/Revola/Extensions/", info.token),
-      })),
     ...replaced.map((copy) => ({
-      label: `Remove ${copy.name} from ${copy.folder}`,
-      run: () => device.remove(copy.id, copy.folder, info.token),
+      label: `Remove ${copy.name} from ${extensionFolder}`,
+      run: () => device.remove(copy.id, info.token),
     })),
     ...(keepOff && target
       ? [
@@ -448,7 +436,6 @@ export async function removeExtension(id: string) {
   if (operationRunning() || state.device.status !== "ready" || !state.device.info) return;
   const { device } = services();
   const token = state.device.info.token;
-  const copies = state.device.installed.filter((entry) => entry.id === id);
   const succeeded = await runSteps(id, "remove", [
     {
       label: "Check other extensions",
@@ -457,13 +444,13 @@ export async function removeExtension(id: string) {
         if (dependent) throw new Error(`Required by ${dependent.name}.`);
       },
     },
-    ...copies.map((copy) => ({
-      label: `Remove from ${copy.folder}`,
+    {
+      label: `Remove from ${extensionFolder}`,
       run: async () => {
-        await device.remove(copy.id, copy.folder, token);
+        await device.remove(id, token);
         publish({ ...state, restartNeeded: true });
       },
-    })),
+    },
   ]);
   if (succeeded) {
     appendSessionLog(`Extension removed: ${id}.`);

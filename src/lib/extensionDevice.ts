@@ -1,13 +1,10 @@
 import { backendAvailable, invoke } from "./backend.ts";
 import type { DeviceInfo } from "./catalog.ts";
 
-type ExtensionFolder = "/Reprise/Extensions/" | "/Revola/Extensions/";
-
 export interface InstalledExtension {
   id: string;
   name: string;
   version: string;
-  folder: ExtensionFolder;
   requires: string[];
   library: boolean;
   enabled?: boolean;
@@ -61,7 +58,7 @@ export interface ExtensionDevice {
   ): Promise<void>;
   ejectAndReboot(token: string): Promise<void>;
   setStartup(id: string, enabled: boolean, token?: string): Promise<void>;
-  remove(id: string, folder: ExtensionFolder, token?: string): Promise<void>;
+  remove(id: string, token?: string): Promise<void>;
 }
 
 export const mountedDevice: ExtensionDevice = {
@@ -92,7 +89,7 @@ export const mountedDevice: ExtensionDevice = {
   async setStartup(id, enabled, token) {
     await invoke("set_extension_startup", { token, id, enabled });
   },
-  async remove(id, folder, token) {
-    await invoke("remove_extension", { token, id, folder });
+  async remove(id, token) {
+    await invoke("remove_extension", { token, id });
   },
 };

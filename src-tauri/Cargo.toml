@@ -14,8 +14,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-reprise-bundle = { git = "https://github.com/RepriseOS/repriseos.git", rev = "a11e50191e9408911cbb625817b53878fcb384a7" }
-reprise-device = { git = "https://github.com/RepriseOS/repriseos.git", rev = "a11e50191e9408911cbb625817b53878fcb384a7" }
+reprise-bundle = { git = "https://github.com/RepriseOS/repriseos.git", rev = "3f3cb9aa4ebd8737e7aa1ff9b00949645b4f3b00" }
+reprise-device = { git = "https://github.com/RepriseOS/repriseos.git", rev = "3f3cb9aa4ebd8737e7aa1ff9b00949645b4f3b00" }
 # Build reprise-device's libusb dependency for each target architecture.
 rusb = { version = "0.9.4", features = ["vendored"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
