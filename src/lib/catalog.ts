@@ -57,6 +57,8 @@ export interface CatalogEntry {
   author_handle?: string;
   min_repriseos?: string;
   models?: string[];
+  /** What the extension uses of the iPod. Releases before API 3.0 list nothing. */
+  capabilities?: string[];
   icon?: CatalogImage;
   screenshots: CatalogScreenshot[];
 }
@@ -87,6 +89,18 @@ export const categoryLabels: Record<Category, string> = {
 /** The category an entry lists under: a name this installer lacks is Other. */
 export function categoryOf(category: string): Category {
   return Object.keys(categoryLabels).includes(category) ? (category as Category) : "other";
+}
+
+const capabilityWarnings: Record<string, string> = {
+  interface: "Replaces the iPod's menus and screens",
+  "raw-sites": "Changes parts of the iPod software directly",
+};
+
+/** What to tell about an extension before it is installed. */
+export function extensionWarnings({ capabilities = [] }: Pick<CatalogEntry, "capabilities">) {
+  return Object.keys(capabilityWarnings)
+    .filter((name) => capabilities.includes(name))
+    .map((name) => capabilityWarnings[name]);
 }
 
 export const extensionFolder = "/Reprise/Extensions/";
@@ -171,8 +185,15 @@ export function checkCompatibility(
     !!entry.min_repriseos &&
     (compareVersions(entry.min_repriseos, releaseCore) > 0 ||
       (entry.min_repriseos === releaseCore && release.includes("-")));
-  const [major] = entry.api.split(".");
-  const deviceMajor = device.api?.split(".")[0];
+  const major = Number(entry.api.split(".")[0]);
+  const deviceMajor = Number(device.api?.split(".")[0]);
+  if (device.api && major < deviceMajor) {
+    return {
+      compatible: false,
+      summary: "Older build",
+      reason: `Built for an older RepriseOS (API ${entry.api})`,
+    };
+  }
   if (device.api && (major !== deviceMajor || compareVersions(entry.api, device.api) > 0)) {
     return {
       compatible: false,
