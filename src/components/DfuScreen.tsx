@@ -61,7 +61,7 @@ const DfuScreen: React.FC<IDfuScreenProps> = ({ onContinue, onBack }) => {
           {guardWarning && (
             <p role="alert" className="mt-3 text-sm text-body">
               Couldn’t pause automatic device detection in Finder. Retrying… If Finder offers to
-              restore your iPod, dismiss the prompt and try DFU again.
+              restore your iPod, leave the prompt open without clicking Restore, then try DFU again.
             </p>
           )}
           <ol

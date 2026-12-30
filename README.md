@@ -29,7 +29,8 @@ and puts the previous values back afterwards, or on the next start after a
 crash. Other Apple devices are also ignored by those agents while it is set.
 The installer requests the pause before the DFU guide appears. If the keys
 cannot be set, the guide warns you and polling retries while detection continues.
-Dismiss any Finder restore prompt before trying DFU again.
+If Finder shows a restore prompt, leave it open without clicking Restore,
+then try DFU again.
 
 ## Uninstall
 
