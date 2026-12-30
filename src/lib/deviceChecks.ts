@@ -87,25 +87,40 @@ export function subscribeToChecks(listener: () => void) {
 let macDfuGuardWanted = false;
 
 let macDfuGuardWarning: string | null = null;
+let guardRequest: Promise<string | null> | null = null;
 
 /**
  * Keeps macOS from moving the iPod out of DFU; see mac_dfu_guard.rs. Rejects
  * while another installer holds the keys. Any other failure is logged once
  * and the scan goes on without the guard.
  */
-export async function beginMacDfuGuard(): Promise<void> {
-  if (!backendAvailable() || !macDfuGuardWanted) return;
-  const warning = await invoke<string | null>("mac_dfu_guard_begin");
+export async function beginMacDfuGuard(): Promise<string | null> {
+  if (!backendAvailable() || !macDfuGuardWanted) return null;
+  // The layout effect and first poll can overlap. A late response from a
+  // previous screen must not replace a newer warning after Back.
+  guardRequest ??= invoke<string | null>("mac_dfu_guard_begin");
+  const request = guardRequest;
+  let warning: string | null;
+  try {
+    warning = await request;
+    if (request !== guardRequest) return warning;
+  } finally {
+    if (request === guardRequest) guardRequest = null;
+  }
   if (warning && warning !== macDfuGuardWarning) {
     appendSessionLog(`${warning}; macOS may move the iPod out of DFU.`);
   }
   macDfuGuardWarning = warning;
+  return warning;
 }
 
 export function setMacDfuGuardWanted(wanted: boolean): Promise<void> {
   macDfuGuardWanted = wanted;
-  if (!wanted) macDfuGuardWarning = null;
-  return backendAvailable() && !wanted ? invoke("mac_dfu_guard_end") : Promise.resolve();
+  // Start before the screen transition. Polling retries nonfatal failures.
+  if (wanted) return beginMacDfuGuard().then(() => undefined);
+  guardRequest = null;
+  macDfuGuardWarning = null;
+  return backendAvailable() ? invoke("mac_dfu_guard_end") : Promise.resolve();
 }
 
 let discovery: Promise<DeviceInfo[]> | null = null;
