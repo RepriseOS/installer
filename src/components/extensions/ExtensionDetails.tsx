@@ -4,6 +4,7 @@ import {
   categoryLabels,
   categoryOf,
   extensionFolder,
+  extensionWarnings,
   formatSize,
   isScreenCapture,
   sourceUrl,
@@ -144,6 +145,11 @@ const ExtensionDetails: React.FC<IExtensionDetailsProps> = ({ state, entry, onOp
       {steps}
       <p className="text-[15px] leading-[1.85] text-body">{entry.description}</p>
       <p className="mt-3 text-[13px] leading-[1.85] text-body">{entry.details}</p>
+      {extensionWarnings(entry).map((warning) => (
+        <p key={warning} className="mt-3 text-[13px] text-warning">
+          {warning}
+        </p>
+      ))}
       {/* iPod screen captures go in the framed carousel; other images sit inline with the text. */}
       {entry.screenshots
         .filter((shot) => !isScreenCapture(shot))

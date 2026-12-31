@@ -5,7 +5,7 @@ use super::{
     transfer::Upload,
     Result,
 };
-use crate::extensions::catalog::{Catalog, Release, Selection, Store};
+use crate::extensions::catalog::{api, Catalog, Release, Selection, Store};
 use reprise_bundle::{assembly, VerifiedBundle};
 use reprise_device::{DiskExtension, ExtensionInventory, StorageReport, UploadOptions};
 use std::{
@@ -70,6 +70,9 @@ struct Plan<'a> {
     generation: u32,
     /// The helper can delete an extension.
     can_remove: bool,
+    /// None of the extensions on the disk loads on the core this install brings. A failed
+    /// download ends the install then.
+    moves: bool,
 }
 
 impl<'a> Plan<'a> {
@@ -281,7 +284,10 @@ impl<'a> Plan<'a> {
             };
             let data = match reason {
                 Some(e) => Err(e.into()),
-                None => fetch(&id, release),
+                None => match fetch(&id, release) {
+                    Err(e) if self.moves => return Err(e),
+                    data => data,
+                },
             };
             match data {
                 Ok(bytes) => {
@@ -327,6 +333,29 @@ impl<'a> Plan<'a> {
     }
 }
 
+/// None of the extensions on the disk loads on the core this install brings: a core loads
+/// only extensions of its own major API. One file of that major shows that the iPod is
+/// there already.
+fn leaves_major(inventory: &ExtensionInventory, api: u32) -> bool {
+    let mut known = inventory.files.iter().filter(|f| !f.id.is_empty());
+    known.clone().next().is_some() && known.all(|f| f.minimum >> 16 != api >> 16)
+}
+
+fn serves_major(catalog: &Catalog, target: u32) -> bool {
+    catalog
+        .extensions
+        .iter()
+        .flat_map(|e| &e.releases)
+        .any(|r| r.eligible() && api(&r.api).is_some_and(|v| v >> 16 == target >> 16))
+}
+
+fn new_versions_missing(version: &str, reason: &str) -> String {
+    format!(
+        "RepriseOS {version} needs new versions of your extensions, and they could not be \
+         downloaded. Check your internet connection and try again. {reason}"
+    )
+}
+
 pub(super) fn prepare(
     bundle: &VerifiedBundle,
     storage: &StorageReport,
@@ -341,6 +370,7 @@ pub(super) fn prepare(
         .ok_or("Missing extension inventory")?;
     let policy = bundle.extension_defaults()?;
     let target = policy.target(&bundle.manifest().version)?;
+    let moves = leaves_major(inventory, target.api);
     let loaded = Store::new(cache.to_owned()).and_then(|store| {
         store
             .load()
@@ -349,6 +379,9 @@ pub(super) fn prepare(
     let (store, catalog, cached) = match loaded {
         Ok(v) => v,
         Err(e) if inventory.migrated => {
+            if moves {
+                return Err(new_versions_missing(&bundle.manifest().version, &e).into());
+            }
             let mut result = Prepared::default();
             result.warn(format!("Extensions unchanged. {e}"));
             return Ok(result);
@@ -360,6 +393,10 @@ pub(super) fn prepare(
         catalog.revision
     ));
     let catalog = crate::extensions::catalog::for_target(catalog, Some(&target))?;
+    if cached && moves && !serves_major(&catalog, target.api) {
+        let reason = "The saved extension catalog is too old.";
+        return Err(new_versions_missing(&bundle.manifest().version, reason).into());
+    }
     let ids = inventory.files.iter().map(|f| f.id.clone()).collect();
     let plan = Plan {
         inventory,
@@ -373,6 +410,7 @@ pub(super) fn prepare(
         },
         generation: policy.generation(),
         can_remove,
+        moves,
     };
     if !inventory.migrated && inventory.files.is_empty() {
         policy.required(&plan.selected)?;
@@ -385,7 +423,13 @@ pub(super) fn prepare(
             "downloadExtensions",
             &format!("Downloading and verifying {id} {}", release.version),
         )?;
-        Ok(store.package(id, release)?)
+        store.package(id, release).map_err(|e| {
+            if moves {
+                new_versions_missing(&bundle.manifest().version, &e).into()
+            } else {
+                e.into()
+            }
+        })
     })?;
     job.check()?;
     Ok(result)
@@ -499,6 +543,7 @@ mod tests {
             },
             generation: 2,
             can_remove: true,
+            moves: false,
         };
         let prepared = plan.prepare(available, |id, _| match offline {
             Some(missing) if missing == id => Err("offline".into()),
@@ -591,6 +636,59 @@ mod tests {
     }
 
     #[test]
+    fn a_new_major_needs_a_catalog_that_serves_it() {
+        let inventory = |files| ExtensionInventory {
+            migrated: true,
+            offered: 2,
+            files,
+        };
+        let disk = inventory(vec![installed("one")]);
+        assert!(leaves_major(&disk, 0x30000) && !leaves_major(&disk, 0x20050));
+        let mut unknown = installed("one");
+        unknown.id = String::new();
+        unknown.minimum = 0;
+        assert!(!leaves_major(&inventory(vec![unknown]), 0x30000));
+        let mut left = installed("two");
+        left.minimum = 0x10050;
+        assert!(!leaves_major(
+            &inventory(vec![left, installed("one")]),
+            0x20050
+        ));
+        assert!(!leaves_major(&inventory(vec![]), 0x30000));
+        let mut catalog = catalog();
+        assert!(serves_major(&catalog, 0x20050) && !serves_major(&catalog, 0x30000));
+        catalog.extensions[1].releases[0].api = "3.0".into();
+        assert!(serves_major(&catalog, 0x30000));
+    }
+
+    #[test]
+    fn a_failed_download_stops_a_move_to_a_new_major() {
+        let (catalog, inventory) = (
+            catalog(),
+            ExtensionInventory {
+                migrated: true,
+                offered: 2,
+                files: vec![installed("old")],
+            },
+        );
+        let run = |moves| {
+            let plan = Plan {
+                inventory: &inventory,
+                catalog: &catalog,
+                selected: catalog.select(None, &BTreeSet::new()),
+                defaults: &[],
+                added: vec![],
+                generation: 2,
+                can_remove: true,
+                moves,
+            };
+            plan.prepare(SPACE, |_, _| Err("offline".into()))
+        };
+        assert!(run(false).is_ok_and(|p| p.warn && p.files.is_empty()));
+        assert!(run(true).is_err_and(|e| e.to_string() == "offline"));
+    }
+
+    #[test]
     fn new_default_that_fails_is_offered_again() {
         let (names, prepared) = install(1, &["one"], SPACE, Some("three")).unwrap();
         assert!(names.is_empty() && !prepared.summary.iter().any(|s| s.starts_with("four")));
@@ -631,6 +729,7 @@ mod tests {
             added: vec![],
             generation: 1,
             can_remove: true,
+            moves: false,
         };
         let read = |id: &str, r: &Release| -> Result<Vec<u8>> {
             let file = root.join(format!("assets/{id}/{}/{id}.rvx", r.package.sha256));
@@ -690,6 +789,7 @@ mod tests {
                 added: vec![],
                 generation: 1,
                 can_remove: true,
+                moves: false,
             };
             let update = plan.prepare(10000000, read).unwrap();
             assert_eq!(update.files.len(), 1);

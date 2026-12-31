@@ -9,6 +9,7 @@ import {
   checkCompatibility,
   compareVersions,
   downloadPackage,
+  extensionWarnings,
   installOrder,
   parseCatalog,
   searchCatalog,
@@ -185,6 +186,26 @@ test("compatibility follows firmware, API, RepriseOS version and models", () => 
     checkCompatibility({ ...byId.balance, models: ["iPod classic 6G"] }, device).warning,
     "Not tested on iPod classic 7G",
   );
+});
+
+test("an extension for an older major asks for no newer RepriseOS", () => {
+  const { balance } = Object.fromEntries(
+    parseCatalog(document, base).map((item) => [item.id, item]),
+  );
+  assert.deepEqual(checkCompatibility(balance, { ...device, api: "3.0" }), {
+    compatible: false,
+    summary: "Older build",
+    reason: `Built for an older RepriseOS (API ${balance.api})`,
+  });
+});
+
+test("capabilities that change the iPod's software are named", () => {
+  assert.deepEqual(extensionWarnings({ capabilities: ["raw-sites", "player", "interface"] }), [
+    "Replaces the iPod's menus and screens",
+    "Changes parts of the iPod software directly",
+  ]);
+  assert.deepEqual(extensionWarnings({ capabilities: ["player"] }), []);
+  assert.deepEqual(extensionWarnings({}), []);
 });
 
 test("a known release names the RepriseOS to install instead of the API", () => {
