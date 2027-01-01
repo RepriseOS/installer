@@ -27,7 +27,10 @@ while the DFU, checks and installation screens are shown: it sets the
 `ignore-devices` user default of `AMPDevicesAgent` and `AMPDeviceDiscoveryAgent`
 and puts the previous values back afterwards, or on the next start after a
 crash. Other Apple devices are also ignored by those agents while it is set.
-When the keys cannot be set, the session log says so and the install goes on.
+The installer requests the pause before the DFU guide appears. If the keys
+cannot be set, the guide warns you and polling retries while detection continues.
+If Finder shows a restore prompt, leave it open without clicking Restore,
+then try DFU again.
 
 ## Uninstall
 

@@ -4,6 +4,7 @@ import { errorDetail } from "../lib/errors";
 import { appendSessionLog } from "../lib/sessionLog";
 
 export function useDfuDetection(enabled: boolean) {
+  const [guardWarning, setGuardWarning] = React.useState(false);
   const [devices, setDevices] = React.useState<DeviceInfo[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   // Whether `devices` comes from a scan since polling was last enabled.
@@ -15,7 +16,9 @@ export function useDfuDetection(enabled: boolean) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
-        await beginMacDfuGuard();
+        const warning = await beginMacDfuGuard();
+        if (!active) return;
+        setGuardWarning(!!warning);
         const found = await discoverDevices();
         if (!active) return;
         setDevices(found);
@@ -34,6 +37,7 @@ export function useDfuDetection(enabled: boolean) {
       active = false;
       clearTimeout(timer);
       setScanned(false);
+      setGuardWarning(false);
       setDevices([]);
       setError(null);
     };
@@ -59,5 +63,5 @@ export function useDfuDetection(enabled: boolean) {
 
   // Nothing connected and nothing wrong: the plain waiting state.
   const idle = !error && devices.length === 0;
-  return { device, message, scanned, failed: error !== null, idle };
+  return { device, message, scanned, guardWarning, failed: error !== null, idle };
 }

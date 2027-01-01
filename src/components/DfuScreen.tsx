@@ -29,9 +29,10 @@ const instructions = [
 
 const DfuScreen: React.FC<IDfuScreenProps> = ({ onContinue, onBack }) => {
   const [continuing, setContinuing] = React.useState(false);
-  const { device, message, failed } = useDfuDetection(!continuing);
+  const { device, message, failed, scanned, guardWarning } = useDfuDetection(!continuing);
   const reducedMotion = useReducedMotion();
   const [phase, setPhase] = React.useState<"loading" | "entering" | "ready">("loading");
+  const preparing = !scanned && !failed && !continuing;
   const ready = !!reducedMotion || phase === "ready";
 
   return (
@@ -45,7 +46,7 @@ const DfuScreen: React.FC<IDfuScreenProps> = ({ onContinue, onBack }) => {
           }}
         >
           <IpodIllustration
-            showHighlights={ready && !device}
+            showHighlights={ready && !preparing && !device}
             onLoad={() => setPhase("entering")}
             onError={() => setPhase("ready")}
           />
@@ -55,9 +56,18 @@ const DfuScreen: React.FC<IDfuScreenProps> = ({ onContinue, onBack }) => {
           inert={!ready}
         >
           <InstallerScreen.Title id="dfu-title" ready={ready}>
-            Put your iPod in DFU mode
+            {preparing ? "Preparing USB access…" : "Put your iPod in DFU mode"}
           </InstallerScreen.Title>
-          <ol className="mt-5 space-y-3 text-sm leading-5 text-body [&_strong]:font-medium [&_strong]:text-ink">
+          {guardWarning && (
+            <p role="alert" className="mt-3 text-sm text-body">
+              Couldn’t pause automatic device detection in Finder. Retrying… If Finder offers to
+              restore your iPod, leave the prompt open without clicking Restore, then try DFU again.
+            </p>
+          )}
+          <ol
+            hidden={preparing}
+            className="mt-5 space-y-3 text-sm leading-5 text-body [&_strong]:font-medium [&_strong]:text-ink"
+          >
             {instructions.map((instruction, index) => (
               <li key={instruction.key} className="flex items-start gap-3">
                 <span
@@ -75,7 +85,7 @@ const DfuScreen: React.FC<IDfuScreenProps> = ({ onContinue, onBack }) => {
             role="status"
           >
             <CheckStatusIndicator status={device ? "passed" : failed ? "failed" : "checking"} />
-            <p>{message}</p>
+            <p>{preparing ? "Checking device access…" : message}</p>
           </div>
           <InstallerScreen.Actions className="mt-5 justify-start">
             <Button.Root onClick={onBack} disabled={continuing}>

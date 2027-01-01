@@ -101,8 +101,8 @@ const App: React.FC<AppProps> = ({ initial }) => {
     setScreen("installation");
   }
 
-  // DFU polling starts the guard; it ends once the flow leaves the iPod. A
-  // layout effect runs before the DFU screen's first poll.
+  // Pause automatic device handling before the DFU guide animates in.
+  // Keep the guard through checks and installation, including retries.
   const usesDfu = screen === "dfu" || screen === "checks" || screen === "installation";
   React.useLayoutEffect(() => {
     setMacDfuGuardWanted(usesDfu).catch((error) =>

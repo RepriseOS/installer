@@ -285,7 +285,7 @@ test("takes the macOS DFU guard only while a screen wants it", async () => {
   await beginMacDfuGuard();
   assert.deepEqual(commands, []);
   await setMacDfuGuardWanted(true);
-  await beginMacDfuGuard();
+  assert.deepEqual(commands, ["mac_dfu_guard_begin"]);
   await beginMacDfuGuard();
   assert.deepEqual(commands, ["mac_dfu_guard_begin", "mac_dfu_guard_begin"]);
   await setMacDfuGuardWanted(false);
@@ -303,15 +303,30 @@ test("a guard that cannot be set is logged once and the scan goes on", async () 
     throw new Error(`unexpected ${command}`);
   });
   await setMacDfuGuardWanted(true);
-  await beginMacDfuGuard();
-  await beginMacDfuGuard();
+  assert.equal(await beginMacDfuGuard(), warning);
   const logged = getSessionLog().slice(before);
   assert.equal(logged.length, 1);
   assert.match(logged[0], /Permission denied; macOS may move the iPod out of DFU/);
   warning = null;
-  await beginMacDfuGuard();
+  assert.equal(await beginMacDfuGuard(), null);
   warning = "macOS DFU guard: could not write com.apple.AMPDevicesAgent";
   await beginMacDfuGuard();
   assert.equal(getSessionLog().length - before, 2);
   await setMacDfuGuardWanted(false);
+});
+
+test("the first poll shares the pending pause and Back still releases it", async () => {
+  const pending = deferred();
+  const commands = [];
+  mockIPC((command) => {
+    commands.push(command);
+    if (command === "mac_dfu_guard_begin") return pending.promise;
+  });
+  const entering = setMacDfuGuardWanted(true);
+  const poll = beginMacDfuGuard();
+  assert.deepEqual(commands, ["mac_dfu_guard_begin"]);
+  await setMacDfuGuardWanted(false);
+  pending.resolve(null);
+  await Promise.all([entering, poll]);
+  assert.deepEqual(commands, ["mac_dfu_guard_begin", "mac_dfu_guard_end"]);
 });
